@@ -1,0 +1,11 @@
+[Unit]
+Description=anduish: Cutefish as the default session for users who haven't chosen one
+After=local-fs.target anduinos-live-session.service
+Before=display-manager.service accounts-daemon.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/anduish-default-session
+
+[Install]
+WantedBy=graphical.target

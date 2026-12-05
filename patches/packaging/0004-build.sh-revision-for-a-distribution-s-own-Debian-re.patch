@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Fri, 4 Dec 2026 17:01:36 +0200
+Subject: [PATCH 4/5] build.sh: --revision for a distribution's own Debian
+ revision
+
+---
+ debian/build.sh | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/debian/build.sh b/debian/build.sh
+index 4b251ee..25897e1 100755
+--- a/debian/build.sh
++++ b/debian/build.sh
+@@ -19,6 +19,10 @@
+ #                                              # and marked as this build,
+ #                                              # e.g. 1.0~git20261020120000.1a2b3c4-1+ci20261020130000
+ #   debian/build.sh --skip cutefish-webkit     # every package but this one
++#   debian/build.sh --snapshot --revision 0anduin1
++#                                              # a distribution's own Debian revision,
++#                                              # e.g. 1.0~git20261020120000.1a2b3c4-0anduin1
++#                                              # (a native package: 1.0+git...+0anduin1)
+ set -Eeuo pipefail
+ 
+ PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+@@ -28,6 +32,7 @@ OUT="$PACKAGING/out/debian"
+ INSTALL=false
+ SNAPSHOT=false
+ BUILD=
++REVISION=
+ SKIP=()
+ while [[ "${1:-}" == --* ]]; do
+   case "$1" in
+@@ -35,6 +40,7 @@ while [[ "${1:-}" == --* ]]; do
+     --snapshot) SNAPSHOT=true ;;
+     --build) BUILD="${2:?--build needs an id}"; shift ;;
+     --skip) SKIP+=("${2:?--skip needs a project}"); shift ;;
++    --revision) REVISION="${2:?--revision needs a Debian revision}"; shift ;;
+     *) echo "Error: unknown option $1" >&2; exit 1 ;;
+   esac
+   shift
+@@ -209,6 +215,16 @@ for project in "${PROJECTS[@]}"; do
+     version="$upstream+git$stamp.$(git -C "$PACKAGING" log -1 --abbrev=7 --format=%h -- "debian/$project")"
+   fi
+ 
++  # A distribution's own build replaces the Debian revision (a native
++  # package, which has none, gets it as a suffix).
++  if [[ -n "$REVISION" ]]; then
++    if [[ "$native" == true ]]; then
++      version="$version+$REVISION"
++    else
++      version="${version%-*}-$REVISION"
++    fi
++  fi
++
+   # A rebuild of an unchanged commit differs from the published one, and
+   # PackageKit installs no update whose version is the one installed. A +b
+   # suffix would mark a binNMU, which dpkg-genchanges takes off the source.
+@@ -230,9 +246,12 @@ for project in "${PROJECTS[@]}"; do
+     fetch_upstream "$project" "$source" "$upstream"
+     unpack_upstream "$project" "$source" "$upstream" "$tree"
+     cp -a "$packaging" "$tree/debian"
+-    if [[ -n "$BUILD" ]]; then
++    if [[ -n "$BUILD" || -n "$REVISION" ]]; then
++      # A distribution's revision, such as 0anduin1, may sort before the
++      # packaging's own, which dch only writes when forced.
+       (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
+-        dch --newversion "$version" --distribution UNRELEASED "Rebuild $BUILD.")
++        dch --force-bad-version --newversion "$version" --distribution UNRELEASED \
++          "Rebuild ${BUILD:-$REVISION}.")
+     fi
+     (cd "$tree" && dpkg-buildpackage -us -uc)
+     rm -rf "$tree"
+@@ -246,7 +265,7 @@ for project in "${PROJECTS[@]}"; do
+     rm -rf "$tree"
+     mkdir -p "$tree"
+     cp -a "$packaging" "$tree/debian"
+-    if [[ "$SNAPSHOT" == true ]]; then
++    if [[ "$SNAPSHOT" == true || -n "$REVISION" ]]; then
+       (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
+         dch --newversion "$version" --distribution UNRELEASED \
+           "Snapshot of commit $(git -C "$PACKAGING" log -1 --format=%H -- "debian/$project").")

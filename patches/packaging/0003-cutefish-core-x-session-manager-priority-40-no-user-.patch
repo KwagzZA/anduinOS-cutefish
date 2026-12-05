@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Fri, 4 Dec 2026 17:01:21 +0200
+Subject: [PATCH 3/5] cutefish-core: x-session-manager priority 40, no
+ user-wide portal drop-in, remove empty /Applications and /Volumes on purge
+
+---
+ debian/cutefish-core/debian/postinst |  2 +-
+ debian/cutefish-core/debian/postrm   | 12 ++++++++++++
+ debian/cutefish-core/debian/rules    |  6 ++++++
+ 3 files changed, 19 insertions(+), 1 deletion(-)
+ create mode 100644 debian/cutefish-core/debian/postrm
+
+diff --git a/debian/cutefish-core/debian/postinst b/debian/cutefish-core/debian/postinst
+index c9b4c55..e847a55 100644
+--- a/debian/cutefish-core/debian/postinst
++++ b/debian/cutefish-core/debian/postinst
+@@ -18,7 +18,7 @@ set -e
+ case "$1" in
+     configure)
+         update-alternatives --install /usr/bin/x-session-manager \
+-	x-session-manager /usr/bin/cutefish-session 60
++	x-session-manager /usr/bin/cutefish-session 40
+ 
+         # The shared Applications folder: administrators change it, others
+         # through cutefish-applications-folder.
+diff --git a/debian/cutefish-core/debian/postrm b/debian/cutefish-core/debian/postrm
+new file mode 100644
+index 0000000..1466fbc
+--- /dev/null
++++ b/debian/cutefish-core/debian/postrm
+@@ -0,0 +1,12 @@
++#!/bin/sh
++set -e
++
++# AnduinOS: on purge, remove the shared folders postinst creates, if empty.
++if [ "$1" = "purge" ]; then
++    rmdir /Applications 2>/dev/null || true
++    rmdir /Volumes 2>/dev/null || true
++fi
++
++#DEBHELPER#
++
++exit 0
+diff --git a/debian/cutefish-core/debian/rules b/debian/cutefish-core/debian/rules
+index 2d33f6a..9b1ad16 100755
+--- a/debian/cutefish-core/debian/rules
++++ b/debian/cutefish-core/debian/rules
+@@ -2,3 +2,9 @@
+ 
+ %:
+ 	dh $@
++
++# AnduinOS: leave out the user-wide xdg-document-portal stop timeout. It works
++# around a bug fixed in xdg-desktop-portal 1.21.1 (AnduinOS 2.0 ships 1.21.1),
++# and as a systemd user drop-in it would also apply to the GNOME session.
++execute_after_dh_auto_install:
++	rm -rf debian/tmp/usr/lib/systemd/user/xdg-document-portal.service.d 	       debian/cutefish-core/usr/lib/systemd/user/xdg-document-portal.service.d

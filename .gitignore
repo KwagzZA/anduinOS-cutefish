@@ -1,0 +1,27 @@
+# Build outputs (never committed; reproducible from sources.lock)
+out/
+build/
+stage/
+rootfs/
+work/
+src/
+repo/
+archive/
+*.iso
+*.squashfs
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.zip
+
+# Key material: never commit private keys or passphrases.
+*.asc
+*.key
+*.gpg
+!keys/anduish.gpg
+*.passphrase
+secring*
+private-keys*
+
+# Test evidence (tests/run.sh)
+tests/results/

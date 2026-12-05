@@ -1,0 +1,11 @@
+# systemd units that also fail when the official AnduinOS ISO boots in the
+# test VM (tests/iso.sh with the stock ISO as the second argument). They are
+# AnduinOS's own and not counted against anduish. One unit per line.
+# AnduinOS 2.0.6 (checked 2026-12-05): the SSSD sockets fail because sssd
+# itself isn't configured on a fresh system.
+sssd-autofs.socket
+sssd-nss.socket
+sssd-pac.socket
+sssd-pam.socket
+sssd-ssh.socket
+sssd-sudo.socket

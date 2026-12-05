@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Fri, 4 Dec 2026 17:01:06 +0200
+Subject: [PATCH 1/5] cutefish-desktop for AnduinOS: keep GDM and boot splash,
+ no computer-use, no Reef repo, no nouveau option
+
+---
+ debian/cutefish-desktop/debian/control             |  9 ++++-----
+ .../debian/cutefish-nouveau-atomic.conf            |  2 --
+ debian/cutefish-desktop/debian/cutefish-reef.asc   | 10 ----------
+ .../cutefish-desktop/debian/cutefish-reef.sources  |  6 ------
+ .../cutefish-desktop/debian/firefox/policies.json  | 14 --------------
+ debian/cutefish-desktop/debian/install             |  4 ----
+ debian/cutefish-desktop/debian/triggers            |  1 -
+ 7 files changed, 4 insertions(+), 42 deletions(-)
+ delete mode 100644 debian/cutefish-desktop/debian/cutefish-nouveau-atomic.conf
+ delete mode 100644 debian/cutefish-desktop/debian/cutefish-reef.asc
+ delete mode 100644 debian/cutefish-desktop/debian/cutefish-reef.sources
+ delete mode 100644 debian/cutefish-desktop/debian/firefox/policies.json
+ delete mode 100644 debian/cutefish-desktop/debian/install
+ delete mode 100644 debian/cutefish-desktop/debian/triggers
+
+diff --git a/debian/cutefish-desktop/debian/control b/debian/cutefish-desktop/debian/control
+index 0af6864..bf2167c 100644
+--- a/debian/cutefish-desktop/debian/control
++++ b/debian/cutefish-desktop/debian/control
+@@ -15,11 +15,9 @@ Depends: cutefish-calculator,
+          cutefish-compositor,
+          cutefish-core,
+          cutefish-disk-utility,
+-         cutefish-dm,
+          cutefish-filemanager,
+          cutefish-framework,
+          cutefish-icon-theme,
+-         cutefish-plymouth-theme,
+          cutefish-preview,
+          cutefish-qt-plugins,
+          cutefish-settings,
+@@ -32,13 +30,14 @@ Depends: cutefish-calculator,
+          sound-theme-freedesktop,
+          xdg-desktop-portal-cutefish,
+          ${misc:Depends}
+-Recommends: cutefish-computer-use,
+-            fonts-inter,
++Recommends: fonts-inter,
+             fonts-noto-cjk,
+             fonts-noto-color-emoji,
+             fonts-noto-core,
+             fonts-noto-mono
+ Description: Cutefish desktop environment
+  This metapackage installs the complete Cutefish desktop: the compositor and
+- shell, the display manager, the system components and the applications.
++ shell, the system components and the applications. This build is for
++ AnduinOS: it keeps the system's display manager (GDM) and boot splash,
++ and does not add the Reef repository.
+  It also makes Firefox show its menus in the global menu bar by default.
+diff --git a/debian/cutefish-desktop/debian/cutefish-nouveau-atomic.conf b/debian/cutefish-desktop/debian/cutefish-nouveau-atomic.conf
+deleted file mode 100644
+index 804dd41..0000000
+--- a/debian/cutefish-desktop/debian/cutefish-nouveau-atomic.conf
++++ /dev/null
+@@ -1,2 +0,0 @@
+-# Cutefish's compositor requires atomic KMS. Nouveau disables it by default.
+-options nouveau atomic=1
+diff --git a/debian/cutefish-desktop/debian/cutefish-reef.asc b/debian/cutefish-desktop/debian/cutefish-reef.asc
+deleted file mode 100644
+index e27425a..0000000
+--- a/debian/cutefish-desktop/debian/cutefish-reef.asc
++++ /dev/null
+@@ -1,10 +0,0 @@
+------BEGIN PGP PUBLIC KEY BLOCK-----
+-
+-mDMEavwcfBYJKwYBBAHaRw8BAQdAqiD1vZsBjbLqBb87vGNDQY7lT92XKrC2E6iX
+-kkvRQiu0NkN1dGVmaXNoIFJlZWYgQXJjaGl2ZSBTaWduaW5nIEtleSA8aGVsbG9A
+-Y3V0ZWZpc2gub3JnPoiQBBMWCgA4FiEELBEw9w+lXZMT1bH8IHmSPyJ60B4FAmr8
+-HHwCGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AACgkQIHmSPyJ60B4MigD8DsEj
+-iF0X2eDPY6INPEgFSBKkOB1My+Wq9xBRC1XJsLoA/RxBfg9MrQWsoblrOEeEwI84
+-cqsg4pWqw0RnhI6rOFYP
+-=jutL
+------END PGP PUBLIC KEY BLOCK-----
+diff --git a/debian/cutefish-desktop/debian/cutefish-reef.sources b/debian/cutefish-desktop/debian/cutefish-reef.sources
+deleted file mode 100644
+index 2c70ca0..0000000
+--- a/debian/cutefish-desktop/debian/cutefish-reef.sources
++++ /dev/null
+@@ -1,6 +0,0 @@
+-Types: deb
+-URIs: https://download.cutefish.org/reef
+-Suites: trixie-nightly
+-Components: main
+-Architectures: amd64 arm64
+-Signed-By: /usr/share/keyrings/cutefish-reef.asc
+diff --git a/debian/cutefish-desktop/debian/firefox/policies.json b/debian/cutefish-desktop/debian/firefox/policies.json
+deleted file mode 100644
+index 864c6e5..0000000
+--- a/debian/cutefish-desktop/debian/firefox/policies.json
++++ /dev/null
+@@ -1,14 +0,0 @@
+-{
+-  "policies": {
+-    "Preferences": {
+-      "widget.gtk.global-menu.enabled": {
+-        "Value": true,
+-        "Status": "default"
+-      },
+-      "widget.gtk.global-menu.wayland.enabled": {
+-        "Value": true,
+-        "Status": "default"
+-      }
+-    }
+-  }
+-}
+diff --git a/debian/cutefish-desktop/debian/install b/debian/cutefish-desktop/debian/install
+deleted file mode 100644
+index 7d1aca6..0000000
+--- a/debian/cutefish-desktop/debian/install
++++ /dev/null
+@@ -1,4 +0,0 @@
+-debian/firefox/policies.json etc/firefox/policies
+-debian/cutefish-nouveau-atomic.conf etc/modprobe.d
+-debian/cutefish-reef.sources etc/apt/sources.list.d
+-debian/cutefish-reef.asc usr/share/keyrings
+diff --git a/debian/cutefish-desktop/debian/triggers b/debian/cutefish-desktop/debian/triggers
+deleted file mode 100644
+index 407c7e3..0000000
+--- a/debian/cutefish-desktop/debian/triggers
++++ /dev/null
+@@ -1 +0,0 @@
+-activate-noawait update-initramfs

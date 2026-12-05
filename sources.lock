@@ -1,0 +1,37 @@
+# sources.lock: exact inputs of an anduish build. build.sh checks out these and
+# nothing else; update.sh rewrites this file. Format: name kind url ref [extra]
+# Recorded 2026-12-04 (Phase 0). Refreshed at the start of Phase 1.
+
+# Distribution packaging (debian/ dirs + build.sh), patched by patches/packaging/
+packaging                   git https://github.com/cutefishos/packaging.git                   98b06e6680b5e244e10d02b1ff61fc2b5cf2712d
+
+# Component checkouts (upstream main)
+cutefish-toolkit            git https://github.com/cutefishos/cutefish-toolkit.git            09bd80ccfb015066b2c6de4c99dbc8a8f79ed141
+cutefish-framework          git https://github.com/cutefishos/cutefish-framework.git          a8890fd4cd5472095a1f84dbaeec8ab5a0395f2c
+qt-plugins                  git https://github.com/cutefishos/qt-plugins.git                  8d79992d37764b6e487b7e7a16c83eab6f4b69ee
+icons                       git https://github.com/cutefishos/icons.git                       79e92537a2c67d7023db9fd9395b36f09de18218
+wallpapers                  git https://github.com/cutefishos/wallpapers.git                  d0e37fb7e9a6498b0d5f31c51a7df3facbae15c9
+cutefish-core               git https://github.com/cutefishos/cutefish-core.git               701303e492d6a5fe37de44e012a18b4a10c9544b
+filemanager                 git https://github.com/cutefishos/filemanager.git                 e120824b9a0f1d7a02922803549f723370783569
+terminal                    git https://github.com/cutefishos/terminal.git                    cb93f8da58578b8570c22292cf7a7d9ce4cd9d7f
+xdg-desktop-portal-cutefish git https://github.com/cutefishos/xdg-desktop-portal-cutefish.git ae7c5f93b1acc627926f0a5bf4dcbf4e8badfbc7
+settings                    git https://github.com/cutefishos/settings.git                    bef9fa50e511c57a531658ec4b0f1d5bc326a2aa
+system-monitor              git https://github.com/cutefishos/system-monitor.git              1d8f7eb6d1970cc29c56eb646b5eae86021b926a
+disk-utility                git https://github.com/cutefishos/disk-utility.git                d0f7bfe9883759099824729763852e17da8e56c1
+clock                       git https://github.com/cutefishos/clock.git                       9827c7247814aa1215b5c76c88f074ceb6bf89f2
+text-editor                 git https://github.com/cutefishos/text-editor.git                 55219b3172c602de3fd41f8be3c5929326bc0a7b
+video-player                git https://github.com/cutefishos/video-player.git                09620b8ecbd9d95f9c2caccc3228ddacac3b77a5
+calendar                    git https://github.com/cutefishos/calendar.git                    b57b824d19a56ecefb1b60aa19c7d0ac2d42f32c
+calculator                  git https://github.com/cutefishos/calculator.git                  e863c4f5cad804da4ee2b27d7dc54d27c5b4aabd
+preview                     git https://github.com/cutefishos/preview.git                     74e9ea95ed515dd4dffc204b80b900cd4105884b
+cutefish-compositor         git https://github.com/cutefishos/cutefish-compositor.git         78bcbb9c78952cd8409436240a6ffdf92978b736
+cutefish-dm                 git https://github.com/cutefishos/cutefish-dm.git                 8236a7e72c68de4d9013330dd0223f784130732d
+
+# Third-party sources pinned by upstream's own scripts (recorded here, not overridden)
+skia                        git https://skia.googlesource.com/skia                            ea1e651d7a105f5ca327dfd65d28957957279e2e chrome/m156
+pdfium                      git https://pdfium.googlesource.com/pdfium                        99da130a26ad610843d041a509efd8ea68cc05b7 chromium/8158
+libghostty-vt               tar https://release.files.ghostty.org/libghostty-vt/1.0.1/libghostty-vt-1.0.1.tar.gz 333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa minisign
+zig                         tar https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a minisign
+
+# Base system
+anduinos-iso                iso https://cf.anduinos.com/AnduinOS-2.0.6-amd64.iso              14499814d4b45192b03c083df511a001690ff5d3d5c587f283f1516ff83747df sha256

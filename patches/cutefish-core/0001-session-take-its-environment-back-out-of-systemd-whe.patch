@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Sat, 5 Dec 2026 07:27:27 +0000
+Subject: [PATCH] session: take its environment back out of systemd when it
+ ends
+
+GSETTINGS_BACKEND=keyfile, QT_QPA_PLATFORMTHEME=cutefish and the desktop
+names are synced into the user systemd manager at start and stayed there
+after logout, so a GNOME session started next read its settings from
+Cutefish's keyfile and lost its own look.
+---
+ session/application.cpp | 15 +++++++++++++++
+ session/application.h   |  1 +
+ 2 files changed, 16 insertions(+)
+
+diff --git a/session/application.cpp b/session/application.cpp
+index 228984e..080bf21 100644
+--- a/session/application.cpp
++++ b/session/application.cpp
+@@ -125,6 +125,7 @@ Application::~Application()
+     // Deleted here, while the loop still exists, the process manager stops
+     // what it started and removes its Xwayland readiness directory.
+     m_processManager.reset();
++    clearSessionEnvironment();
+     if (m_terminationWatch)
+         m_loop.unwatch(m_terminationWatch);
+ }
+@@ -265,6 +266,20 @@ bool Application::syncDBusEnvironment()
+     return exitCode == 0;
+ }
+ 
++// The variables only this session uses outlive it in the user's systemd manager
++// (synced there at start), which carries on between logins: a GNOME session
++// started after logout would read its settings from our keyfile and its Qt
++// apps would load our platform theme. Take them back out when the session ends.
++void Application::clearSessionEnvironment()
++{
++    const std::string systemctl = base::paths::findExecutable("systemctl");
++    if (systemctl.empty())
++        return;
++    runSync(systemctl, {"--user", "unset-environment", "GSETTINGS_BACKEND", "QT_QPA_PLATFORMTHEME",
++                        "QT_QPA_UPDATE_IDLE_TIME", "DESKTOP_SESSION", "XDG_CURRENT_DESKTOP",
++                        "XDG_SESSION_DESKTOP"});
++}
++
+ // Import systemd user environment.
+ // Systemd read ~/.config/environment.d which applies to all systemd user unit.
+ // But it won't work if cutefishDE is not started by systemd.
+diff --git a/session/application.h b/session/application.h
+index ef954c3..eebe7b9 100644
+--- a/session/application.h
++++ b/session/application.h
+@@ -38,6 +38,7 @@ private:
+     void importSystemdEnvironment();
+     void createConfigDirectory();
+     int runSync(const std::string& program, const std::vector<std::string>& args);
++    void clearSessionEnvironment();
+ 
+ private:
+     cutefish::base::EventLoop& m_loop;

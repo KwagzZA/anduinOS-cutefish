@@ -1,0 +1,23 @@
+#!/bin/sh
+# anduish ISO: give cutefish-dm the automatic login set in GDM's config.
+set -eu
+conf=/etc/cutefish-dm.conf
+mark='# Written by /usr/libexec/anduish-dm-autologin from /etc/gdm3/custom.conf.'
+if [ -f "$conf" ] && [ "$(head -n 1 "$conf")" != "$mark" ]; then exit 0; fi
+read_gdm() {
+    [ -f /etc/gdm3/custom.conf ] || return 0
+    awk -F= -v key="$1" '
+        /^[ \t]*\[/ { daemon = ($0 ~ /^[ \t]*\[daemon\]/); next }
+        daemon && $1 ~ "^[ \t]*" key "[ \t]*$" { v = $2; gsub(/^[ \t]+|[ \t]+$/, "", v); value = v }
+        END { print value }' /etc/gdm3/custom.conf
+}
+enabled="$(read_gdm AutomaticLoginEnable)"
+user="$(read_gdm AutomaticLogin)"
+if [ "$enabled" = true ] && [ -n "$user" ] && id "$user" >/dev/null 2>&1; then
+    tmp="$(mktemp "$conf.XXXXXX")"
+    printf '%s\n[Autologin]\nUser=%s\nSession=cutefish-wayland\n' "$mark" "$user" >"$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$conf"
+else
+    rm -f "$conf"
+fi

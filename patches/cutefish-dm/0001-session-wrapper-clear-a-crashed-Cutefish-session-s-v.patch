@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Sat, 5 Dec 2026 07:27:27 +0000
+Subject: [PATCH] session wrapper: clear a crashed Cutefish session's variables
+
+The user systemd manager outlives the session; a desktop started after a
+Cutefish session that never reached its cleanup would inherit
+GSETTINGS_BACKEND=keyfile and the Cutefish Qt platform theme.
+---
+ data/cutefish-dm-session | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/data/cutefish-dm-session b/data/cutefish-dm-session
+index 35c16e5..f5feafb 100755
+--- a/data/cutefish-dm-session
++++ b/data/cutefish-dm-session
+@@ -1,6 +1,12 @@
+ #!/bin/sh
+ # Runs the session through the login shell so profiles apply (sddm's wayland-session).
+ 
++# A Cutefish session that crashed leaves its own variables in the user's
++# systemd manager, which outlives it; another desktop must not inherit them.
++# Cutefish sets them again when it starts.
++systemctl --user unset-environment GSETTINGS_BACKEND QT_QPA_PLATFORMTHEME \
++  QT_QPA_UPDATE_IDLE_TIME >/dev/null 2>&1 || true
++
+ case $SHELL in
+   */bash|*/zsh)
+     exec "$SHELL" --login -c 'exec "$@"' - "$@"

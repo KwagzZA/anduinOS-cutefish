@@ -1,0 +1,11 @@
+[Unit]
+Description=anduish: automatic login for Cutefish's login screen, as set for GDM
+After=local-fs.target anduinos-live-session.service
+Before=display-manager.service cutefish-dm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/anduish-dm-autologin
+
+[Install]
+WantedBy=graphical.target

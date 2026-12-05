@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AnduinOS Installer (Cutefish live session)
+Exec=/usr/lib/anduinos-installer-beta/create-live-shortcut
+TryExec=/usr/lib/anduinos-installer-beta/create-live-shortcut
+OnlyShowIn=Cutefish;
+NoDisplay=true

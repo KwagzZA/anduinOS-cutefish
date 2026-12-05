@@ -1,0 +1,181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: anduish <anduish@localhost>
+Date: Fri, 4 Dec 2026 21:54:04 +0200
+Subject: [PATCH 5/5] Fix lintian errors: long descriptions, ldconfig trigger,
+ GPL-3 pointer, Zig archive override
+
+---
+ debian/calculator/debian/control                              | 1 +
+ debian/calendar/debian/control                                | 2 ++
+ debian/cutefish-core/debian/control                           | 3 +++
+ debian/cutefish-framework/debian/control                      | 2 ++
+ .../debian/cutefish-ghostty-vt-dev.lintian-overrides          | 3 +++
+ debian/filemanager/debian/control                             | 2 ++
+ debian/icons/debian/copyright                                 | 3 +++
+ debian/preview/debian/control                                 | 1 +
+ debian/qt-plugins/debian/control                              | 2 ++
+ debian/qt-plugins/debian/cutefish-qt-plugins.triggers         | 1 +
+ debian/settings/debian/control                                | 4 +++-
+ debian/system-monitor/debian/control                          | 2 ++
+ debian/terminal/debian/control                                | 1 +
+ debian/text-editor/debian/control                             | 1 +
+ debian/video-player/debian/control                            | 1 +
+ debian/wallpapers/debian/control                              | 1 +
+ 16 files changed, 29 insertions(+), 1 deletion(-)
+ create mode 100644 debian/cutefish-ghostty-vt/debian/cutefish-ghostty-vt-dev.lintian-overrides
+ create mode 100644 debian/qt-plugins/debian/cutefish-qt-plugins.triggers
+
+diff --git a/debian/calculator/debian/control b/debian/calculator/debian/control
+index 34ba8a0..a146e80 100644
+--- a/debian/calculator/debian/control
++++ b/debian/calculator/debian/control
+@@ -14,3 +14,4 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Calculator
++ Calculator for the Cutefish desktop, with basic and scientific modes.
+diff --git a/debian/calendar/debian/control b/debian/calendar/debian/control
+index d6b04db..e3ff455 100644
+--- a/debian/calendar/debian/control
++++ b/debian/calendar/debian/control
+@@ -18,3 +18,5 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Calendar
++ Calendar for the Cutefish desktop. Shows events from local and online
++ calendars (iCalendar).
+diff --git a/debian/cutefish-core/debian/control b/debian/cutefish-core/debian/control
+index 070e24c..4a1271d 100644
+--- a/debian/cutefish-core/debian/control
++++ b/debian/cutefish-core/debian/control
+@@ -39,3 +39,6 @@ Depends: accountsservice,
+ Recommends: va-driver-all | va-driver,
+             systemd-coredump
+ Description: CutefishOS System Components
++ The Cutefish session and its system services: session manager, shell
++ (dock, menu bar, launcher), notifications, power, screen lock and
++ screenshots. Install cutefish-desktop for the whole desktop.
+diff --git a/debian/cutefish-framework/debian/control b/debian/cutefish-framework/debian/control
+index 3360ba9..b440aa8 100644
+--- a/debian/cutefish-framework/debian/control
++++ b/debian/cutefish-framework/debian/control
+@@ -39,3 +39,5 @@ Depends: cutefish-toolkit,
+ Breaks: libcutefish
+ Replaces: libcutefish
+ Description: CutefishOS Framework
++ Shared libraries and services the Cutefish desktop and its apps are built
++ on: graphics, audio, network, Bluetooth and battery access.
+diff --git a/debian/cutefish-ghostty-vt/debian/cutefish-ghostty-vt-dev.lintian-overrides b/debian/cutefish-ghostty-vt/debian/cutefish-ghostty-vt-dev.lintian-overrides
+new file mode 100644
+index 0000000..0edb69c
+--- /dev/null
++++ b/debian/cutefish-ghostty-vt/debian/cutefish-ghostty-vt-dev.lintian-overrides
+@@ -0,0 +1,3 @@
++# Zig names the archive members by cache path; lintian cannot read their
++# sections. The library links and runs (cutefish-terminal is built from it).
++cutefish-ghostty-vt-dev: no-code-sections [usr/lib/*/cutefish-ghostty-vt/libghostty-vt.a]
+diff --git a/debian/filemanager/debian/control b/debian/filemanager/debian/control
+index bff36c6..4529b84 100644
+--- a/debian/filemanager/debian/control
++++ b/debian/filemanager/debian/control
+@@ -32,3 +32,5 @@ Depends: udisks2,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS File Manager
++ File manager for the Cutefish desktop, with archive, phone (MTP),
++ network share (SMB, SFTP) and removable drive support.
+diff --git a/debian/icons/debian/copyright b/debian/icons/debian/copyright
+index e6b78e3..be5a9e5 100644
+--- a/debian/icons/debian/copyright
++++ b/debian/icons/debian/copyright
+@@ -19,3 +19,6 @@ License: GPL-3+
+  .
+  You should have received a copy of the GNU General Public License
+  along with this package.  If not, see <https://www.gnu.org/licenses/>.
++ .
++ On Debian systems, the complete text of the GNU General Public License
++ version 3 can be found in "/usr/share/common-licenses/GPL-3".
+diff --git a/debian/preview/debian/control b/debian/preview/debian/control
+index fb4c8a9..fddd6c6 100644
+--- a/debian/preview/debian/control
++++ b/debian/preview/debian/control
+@@ -19,3 +19,4 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Preview
++ Image and PDF viewer for the Cutefish desktop.
+diff --git a/debian/qt-plugins/debian/control b/debian/qt-plugins/debian/control
+index 8bf120e..09d4d0e 100644
+--- a/debian/qt-plugins/debian/control
++++ b/debian/qt-plugins/debian/control
+@@ -23,3 +23,5 @@ Architecture: any
+ Depends: ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Qt Plugins
++ Qt platform theme and style plugins that make Qt applications follow the
++ Cutefish desktop's look, fonts, icons and scrolling.
+diff --git a/debian/qt-plugins/debian/cutefish-qt-plugins.triggers b/debian/qt-plugins/debian/cutefish-qt-plugins.triggers
+new file mode 100644
+index 0000000..dd86603
+--- /dev/null
++++ b/debian/qt-plugins/debian/cutefish-qt-plugins.triggers
+@@ -0,0 +1 @@
++activate-noawait ldconfig
+diff --git a/debian/settings/debian/control b/debian/settings/debian/control
+index 68a2849..0361984 100644
+--- a/debian/settings/debian/control
++++ b/debian/settings/debian/control
+@@ -27,4 +27,6 @@ Depends: power-profiles-daemon,
+          cutefish-wallpapers,
+          ${misc:Depends},
+          ${shlibs:Depends}
+-Description: Cutefish Settings
++Description: settings app for the Cutefish desktop
++ Settings for the Cutefish desktop: display, sound, network, Bluetooth,
++ appearance, wallpaper, users, power and date and time.
+diff --git a/debian/system-monitor/debian/control b/debian/system-monitor/debian/control
+index b1282df..7a04a2f 100644
+--- a/debian/system-monitor/debian/control
++++ b/debian/system-monitor/debian/control
+@@ -16,3 +16,5 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS System Monitor
++ Shows running programs and how much processor, memory, disk and network
++ they use, on the Cutefish desktop.
+diff --git a/debian/terminal/debian/control b/debian/terminal/debian/control
+index 0aec10b..9690b6c 100644
+--- a/debian/terminal/debian/control
++++ b/debian/terminal/debian/control
+@@ -19,3 +19,4 @@ Depends: cutefish-toolkit,
+          ${shlibs:Depends}
+ Provides: x-terminal-emulator
+ Description: CutefishOS Terminal
++ Terminal emulator for the Cutefish desktop, built on libghostty-vt.
+diff --git a/debian/text-editor/debian/control b/debian/text-editor/debian/control
+index 6a6a1d6..429ff0f 100644
+--- a/debian/text-editor/debian/control
++++ b/debian/text-editor/debian/control
+@@ -17,3 +17,4 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Text Editor
++ Plain text and code editor for the Cutefish desktop.
+diff --git a/debian/video-player/debian/control b/debian/video-player/debian/control
+index 739d027..c802618 100644
+--- a/debian/video-player/debian/control
++++ b/debian/video-player/debian/control
+@@ -18,3 +18,4 @@ Depends: cutefish-toolkit,
+          ${misc:Depends},
+          ${shlibs:Depends}
+ Description: CutefishOS Video Player
++ Video player for the Cutefish desktop, based on mpv.
+diff --git a/debian/wallpapers/debian/control b/debian/wallpapers/debian/control
+index adc81c9..2809bf7 100644
+--- a/debian/wallpapers/debian/control
++++ b/debian/wallpapers/debian/control
+@@ -11,3 +11,4 @@ Package: cutefish-wallpapers
+ Architecture: all
+ Depends: ${misc:Depends}
+ Description: CutefishOS Wallpapers
++ Wallpapers for the Cutefish desktop.
