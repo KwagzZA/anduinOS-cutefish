@@ -33,8 +33,26 @@ The project is called **anduish** in its scripts and file names (AnduinOS + Cute
 `bash uninstall.sh` removes Cutefish again. [install/INSTALL.md](install/INSTALL.md)
 walks through all of it.
 
-Signed releases come with `SHA256SUMS.asc`. `install.sh` checks the signature and prints
-the key's fingerprint, which must match the one in this README.
+### Checking a download is genuine
+
+Releases are signed with this project's key. Its fingerprint is:
+
+```
+4365 904A 0DA6 F75A 4F3E  C4D1 C7D3 1958 15E1 325B
+```
+
+`install.sh` checks the signature and prints the fingerprint: it must match the one
+above. The public key is [keys/anduish.gpg](keys/anduish.gpg). To check the download
+itself before unpacking it (with its `.asc` file from the release page):
+
+```sh
+gpg --import anduish-release-key.asc          # or keys/anduish.gpg from this repo
+gpg --fingerprint 4365904A0DA6F75A4F3EC4D1C7D3195815E1325B
+gpg --verify anduish-cutefish-<build>-amd64.tar.gz.asc anduish-cutefish-<build>-amd64.tar.gz
+```
+
+"Good signature" with the fingerprint above means the file is the one this project
+published.
 
 To make the download from your own build: `scripts/make-release.sh <build-dir> <out-dir>`
 (add `--sign <key-id>` to sign it).

@@ -144,8 +144,14 @@ The ISO test types `console=ttyS0 systemd.journald.forward_to_console=1` at the 
 | 20261205-release | First run of the release test, build-7: 22/22, but the run showed that the fingerprint printed blank (the test's keyring setting reached `install.sh`) and the download was named after the mount point. Both fixed, each with a new check. |
 | 20261205-release-2 | build-7: lint 27/27, unit 21/21, release 24/24. |
 
+Evidence is in `out/test-results/`, along with the stock-ISO baseline boot.
+
 ## Release download (`scripts/make-release.sh`, 2026-12-05)
 
-`laptop/` became `install/`. A build is released as one `anduish-cutefish-<build>-amd64.tar.gz` holding the packages (not `cutefish-ghostty-vt-dev`), `install.sh`, `uninstall.sh`, the two login-screen scripts, `INSTALL.md`, `LICENSE` and `SHA256SUMS`. With `--sign <key>` it adds `SHA256SUMS.asc` and the public key `anduish.gpg`. `install.sh` checks the signature in a throwaway GPG home and prints the fingerprint. It also asks whether the Windows key should open the app list. Yes adds `shortcutConvention=pc` for every login account that hasn't chosen (written as that user), and an `/etc/skel` file for later accounts; `uninstall.sh` removes the skel file while it's unchanged. No release key exists yet, so releases are unsigned until one is made.
+`laptop/` became `install/`. A build is released as one `anduish-cutefish-<build>-amd64.tar.gz` holding the packages (not `cutefish-ghostty-vt-dev`), `install.sh`, `uninstall.sh`, the two login-screen scripts, `INSTALL.md`, `LICENSE` and `SHA256SUMS`. With `--sign <key>` it adds `SHA256SUMS.asc` and the public key `anduish.gpg`. `install.sh` checks the signature in a throwaway GPG home and prints the fingerprint. It also asks whether the Windows key should open the app list. Yes adds `shortcutConvention=pc` for every login account that hasn't chosen (written as that user), and an `/etc/skel` file for later accounts; `uninstall.sh` removes the skel file while it's unchanged.
 
-Evidence is in `out/test-results/`, along with the stock-ISO baseline boot.
+Release key: ed25519 `4365 904A 0DA6 F75A 4F3E  C4D1 C7D3 1958 15E1 325B` (2026-12-05, no expiry), public part in `keys/anduish.gpg`. The release download is also signed on its own (`.tar.gz.asc`), so it can be checked before unpacking.
+
+| Release | Contents | Download SHA-256 |
+|---|---|---|
+| build-7 (pre-release) | build-7 packages (21, without -dev), install scripts at the commit tagged `build-7`, signed | `8cf3f7ab8300cb39e5ec835e4d6211cb63100d6f10590cbeee00a79fe9e71211` |
