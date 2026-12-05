@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh: run the anduish tests. Lint and unit tests always run; the package
-# and GUI tests need built packages, the ISO test an ISO.
+# release and GUI tests need built packages, the ISO test an ISO.
 #
 # Usage: tests/run.sh [--debs <dir>] [--iso <file>] [--stock-iso <file>]
 #
@@ -38,9 +38,10 @@ step lint "$HERE/lint.sh"
 step unit "$HERE/unit.sh"
 if [[ -n $DEBS ]]; then
   step packages "$HERE/packages.sh" "$DEBS"
+  step release "$HERE/release.sh" "$DEBS"
   step gui "$HERE/gui.sh" "$DEBS"
 else
-  printf '\n== packages, gui\n  SKIP  no --debs given\n'
+  printf '\n== packages, release, gui\n  SKIP  no --debs given\n'
 fi
 if [[ -n $ISO ]]; then
   step iso "$HERE/iso.sh" "$ISO" ${STOCK:+"$STOCK"}

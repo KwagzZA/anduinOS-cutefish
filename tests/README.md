@@ -22,6 +22,7 @@ The exit status is 0 only if every test that ran passed. Evidence (reports, logs
 | `lint.sh` | shellcheck on every shell script, including the ones the ISO installs | Docker | < 1 min |
 | `unit.sh` | The two boot-time scripts the ISO adds (`iso/overlay/usr/libexec/`), case by case: which users get Cutefish as their default session; how GDM's automatic-login setting is copied to Cutefish's login screen | Docker | < 1 min |
 | `packages.sh <debs>` | Installs the packages on a copy of a real AnduinOS system. Fails on any of: a lintian error; a file that collides with any AnduinOS/Ubuntu package (installed or in the archive); apt removing or replacing anything; a missing library; GNOME's terminal, session manager or display manager changing; an extra APT source; files left behind or packages lost after a purge | Docker, tools image | ~5 min |
+| `release.sh <debs>` | The download users get (`scripts/make-release.sh`, signed with a throwaway key), used as a user would on a fresh AnduinOS system. `install.sh` must refuse a damaged copy and a copy whose checksums were changed without the signature, then install as an administrator with sudo, remove nothing, leave out the development package, and set up the Windows key for existing and new accounts (but not for accounts that chose Mac-style keys, nor service accounts). Running it twice changes nothing more. `uninstall.sh` must remove every Cutefish package and our file in `/etc/skel` and lose no other package | Docker, tools image | ~10 min |
 | `gui.sh <debs>` | Starts the Cutefish compositor and shell on a DRM device, opens every Cutefish app, takes a screenshot of each, and checks nothing crashed | Docker, tools image, a free DRM device | ~5 min |
 | `iso.sh <iso>` | Boots the ISO twice in QEMU, with the system log on the serial port. **Live boot:** media check passes; our boot services run; Cutefish's login screen logs the live user in to Cutefish; nothing crashes; no systemd unit fails that doesn't also fail on stock AnduinOS; the Windows key opens the app list. **Login-screen boot** (automatic login masked): the login screen comes up and nobody is logged in. | Docker, tools image, `/dev/kvm`, 8 GB memory | ~10 min |
 
@@ -45,7 +46,7 @@ It boots the stock ISO first and prints the units that failed there.
 
 ## What the tests don't cover
 
-These need real hardware and are checked by hand (`laptop/CHECKLIST.md`):
+These need real hardware and are checked by hand (`install/INSTALL.md`):
 
 - a real GPU, touchpad and keyboard;
 - Wi-Fi, Bluetooth, sound and brightness keys;

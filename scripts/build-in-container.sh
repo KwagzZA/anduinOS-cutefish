@@ -24,7 +24,7 @@ log() { printf '\n[build %(%H:%M:%S)T] %s\n' -1 "$*"; }
 # cutefish-plymouth-theme (AnduinOS keeps its boot splash), cutefish-installer,
 # cutefish-webkit (nothing we ship needs it), cutefish-computer-use (opt-in).
 # cutefish-dm is built but not in the meta-package: it replaces GDM only when
-# someone switches to it (laptop/use-cutefish-login.sh).
+# someone switches to it (install/use-cutefish-login.sh).
 # Listed in the dependency order upstream's build.sh computes, so KEEP_GOING
 # can build them one at a time.
 PROJECTS=(cutefish-toolkit cutefish-framework qt-plugins icons wallpapers

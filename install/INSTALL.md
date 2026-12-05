@@ -6,14 +6,19 @@ administrator account.
 ## Install
 
 1. Log in to an administrator account (GNOME).
-2. Copy the `anduish-cutefish` folder (the packages, `install.sh`,
-   `uninstall.sh` and `SHA256SUMS`) to `Downloads`.
+2. Download `anduish-cutefish-<build>-amd64.tar.gz` from the project's releases
+   page and unpack it in `Downloads` (right-click → Extract, or
+   `tar -xzf anduish-cutefish-*.tar.gz`).
 3. Take a snapshot (restore point) if AnduinOS offers one. `install.sh` asks for it.
-4. Open a terminal in that folder and run `bash install.sh`. It:
-   - checks the files;
+4. Open a terminal in the unpacked folder and run `bash install.sh`. It:
+   - checks the files, and the signature if the release is signed. It then prints
+     the signing key's fingerprint: it must match the one in the project's README;
    - updates AnduinOS;
    - checks that nothing would be removed;
-   - installs Cutefish.
+   - installs Cutefish;
+   - asks whether the Windows key should open Cutefish's app list, as in Windows
+     and GNOME. Yes sets it for every account on the computer, and for accounts
+     made later, except accounts that already chose otherwise.
 
    It stops without changing anything if a check fails.
 5. Log out.

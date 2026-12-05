@@ -22,5 +22,12 @@ fi
 echo "Removing: ${PKGS[*]}"
 sudo apt-get purge -y "${PKGS[@]}"
 sudo apt-get autoremove -y --purge
+
+# install.sh's Windows-key setting for new accounts, if nobody has changed it.
+SKEL=/etc/skel/.config/cutefish/compositor.conf
+if [[ "$(cat "$SKEL" 2>/dev/null)" == "$(printf '[Keyboard]\nshortcutConvention=pc')" ]]; then
+  sudo rm -f "$SKEL"
+  sudo rmdir --ignore-fail-on-non-empty /etc/skel/.config/cutefish /etc/skel/.config 2>/dev/null || true
+fi
 echo
 echo "Cutefish removed. Users who last used it will get GNOME at their next login."

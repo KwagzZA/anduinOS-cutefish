@@ -141,5 +141,11 @@ The ISO test types `console=ttyS0 systemd.journald.forward_to_console=1` at the 
 |---|---|
 | 20261205-094542 | build-7 + iso-4: lint 25/25, unit 21/21, packages and GUI pass; ISO 13/15. The 2 failures were the test's crash pattern matching systemd's normal "Listening on systemd-coredump.socket" line (fixed). |
 | 20261205-100706 | iso-4 again with the fixed pattern: lint 25/25, ISO 15/15. |
+| 20261205-release | First run of the release test, build-7: 22/22, but the run showed that the fingerprint printed blank (the test's keyring setting reached `install.sh`) and the download was named after the mount point. Both fixed, each with a new check. |
+| 20261205-release-2 | build-7: lint 27/27, unit 21/21, release 24/24. |
+
+## Release download (`scripts/make-release.sh`, 2026-12-05)
+
+`laptop/` became `install/`. A build is released as one `anduish-cutefish-<build>-amd64.tar.gz` holding the packages (not `cutefish-ghostty-vt-dev`), `install.sh`, `uninstall.sh`, the two login-screen scripts, `INSTALL.md`, `LICENSE` and `SHA256SUMS`. With `--sign <key>` it adds `SHA256SUMS.asc` and the public key `anduish.gpg`. `install.sh` checks the signature in a throwaway GPG home and prints the fingerprint. It also asks whether the Windows key should open the app list. Yes adds `shortcutConvention=pc` for every login account that hasn't chosen (written as that user), and an `/etc/skel` file for later accounts; `uninstall.sh` removes the skel file while it's unchanged. No release key exists yet, so releases are unsigned until one is made.
 
 Evidence is in `out/test-results/`, along with the stock-ISO baseline boot.
