@@ -1,0 +1,1105 @@
+From c689ae9dfae680b0d6db7879ce317dd46328f97f Mon Sep 17 00:00:00 2001
+From: KwagzZA <29140089+KwagzZA@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:27:41 +0200
+Subject: [PATCH 2/2] feat(dock): show window previews on hover and add Show
+ All Windows
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Resting the pointer on the dock icon of an application with more than one
+window opens a bubble with a picture and the title of each window;
+clicking one brings that window forward. The bubble opens after 450 ms,
+so sweeping along the dock still shows only names, and stays open while
+the pointer moves from the icon into it.
+
+The pictures come from a new WindowAnimation::requestPreview(): the next
+frame that draws the window draws it through its texture and reads a
+scaled copy. A minimized window uses its minimize snapshot; a window that
+is not drawn, such as one on another desk, shows an empty frame.
+
+The icon's menu gets "Show All Windows", which opens the overview with
+only that application's windows, as macOS's App Exposé does
+(OverviewController::enterWindows()).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/scene/window_animation.cpp             |  38 +++
+ src/scene/window_animation.h               |  12 +-
+ src/scene/window_animation_render.cpp      |  16 +-
+ src/shell/common/task_windows.h            |  11 +
+ src/shell/common/wm_task_windows.cpp       |  36 +++
+ src/shell/common/wm_task_windows.h         |   3 +
+ src/shell/components.cmake                 |   2 +
+ src/shell/dock/dock_model.cpp              |   8 +
+ src/shell/dock/dock_model.h                |   3 +
+ src/shell/dock/dock_previews.cpp           | 350 +++++++++++++++++++++
+ src/shell/dock/dock_previews.h             |  69 ++++
+ src/shell/dock/dock_window.cpp             |  31 ++
+ src/shell/dock/dock_window.h               |  11 +
+ src/shell/dock/dock_window_interaction.cpp |  59 +++-
+ src/shell/dock/dock_window_layout.cpp      |   8 +
+ src/wm/overview/overview_controller.cpp    |  19 ++
+ src/wm/overview/overview_controller.h      |   6 +
+ 17 files changed, 675 insertions(+), 7 deletions(-)
+ create mode 100644 src/shell/dock/dock_previews.cpp
+ create mode 100644 src/shell/dock/dock_previews.h
+
+diff --git a/src/scene/window_animation.cpp b/src/scene/window_animation.cpp
+index a86fc4e..d912279 100644
+--- a/src/scene/window_animation.cpp
++++ b/src/scene/window_animation.cpp
+@@ -310,6 +310,44 @@ void WindowAnimation::requestSnapshot(std::function<void(const ui::Bitmap &)> ca
+     changed();
+ }
+ 
++void WindowAnimation::requestPreview(std::function<void(const ui::Bitmap &)> callback,
++                                     int maximumPixels)
++{
++    m_preview = std::move(callback);
++    m_previewPixels = std::max(1, maximumPixels);
++    changed();
++}
++
++void WindowAnimation::readPreview(render::Renderer &renderer) const
++{
++    const auto callback = std::exchange(m_preview, nullptr);
++    if (!callback || !m_texture || m_textureBounds.isEmpty() || m_coverage.isEmpty())
++        return;
++    base::SizeF pixels = base::SizeF(m_textureBounds.size()) * renderer.rasterScale();
++    const double longest = std::max(pixels.width(), pixels.height());
++    if (longest > m_previewPixels)
++        pixels = pixels * (m_previewPixels / longest);
++    const base::Size size(std::max(1, base::roundToInt(pixels.width())),
++                          std::max(1, base::roundToInt(pixels.height())));
++    const double sx = size.width() / double(m_textureBounds.width());
++    const double sy = size.height() / double(m_textureBounds.height());
++    const base::RectF target((m_coverage.x() - m_textureBounds.x()) * sx,
++                             (m_coverage.y() - m_textureBounds.y()) * sy, m_coverage.width() * sx,
++                             m_coverage.height() * sy);
++    const double minification = std::min(m_texture->size().width() / target.width(),
++                                          m_texture->size().height() / target.height());
++    renderer.limitMipmapLevel(m_texture.get(), int(std::floor(std::log2(std::max(1.0, minification)))));
++    renderer.enableTrilinearFiltering(m_texture.get());
++    const ui::Bitmap image = renderer.renderToImage(size, [&] {
++        renderer.pushRoundedClip(bodyShape(m_textureBounds, base::RectF(base::PointF(), size)));
++        renderer.drawTextureF(m_texture.get(), target);
++        renderer.popRoundedClip();
++    });
++    renderer.limitMipmapLevel(m_texture.get(), -1);
++    if (!image.isNull())
++        callback(image);
++}
++
+ void WindowAnimation::readSnapshot(render::Renderer &renderer, bool landing) const
+ {
+     const auto callback = std::exchange(landing ? m_landingSnapshot : m_snapshot, nullptr);
+diff --git a/src/scene/window_animation.h b/src/scene/window_animation.h
+index ff3fc3b..5d1be11 100644
+--- a/src/scene/window_animation.h
++++ b/src/scene/window_animation.h
+@@ -100,6 +100,11 @@ public:
+     // A preview on the first minimize frame, then the landing image before the finished callback.
+     void requestSnapshot(std::function<void(const ui::Bitmap &)> callback, int maximumPixels);
+ 
++    // A picture of the window as it is drawn now, for the dock's window previews: delivered from
++    // the next frame that draws the window, so never while it is hidden or on another desk.
++    // `maximumPixels` bounds its longer side. A later request replaces an earlier one.
++    void requestPreview(std::function<void(const ui::Bitmap &)> callback, int maximumPixels);
++
+     void setMinimizeTarget(const base::Rect &target);
+ 
+     // Holds the last frame on the dock slot until releaseHold().
+@@ -195,6 +200,7 @@ private:
+     Sample current() const;
+     double now() const { return m_frameTime >= 0 ? m_frameTime : m_now(); }
+     void readSnapshot(render::Renderer &renderer, bool landing = false) const;
++    void readPreview(render::Renderer &renderer) const;
+     bool isDockTransition() const
+     {
+         return (m_running || m_holding) && m_style == Style::Window
+@@ -216,14 +222,14 @@ private:
+     void draw(render::Renderer &renderer, render::Texture *texture, const base::Rect &coverage,
+               const base::Rect &original, const Sample &sample, float alpha = 1) const;
+     void drawCrossFade(render::Renderer &renderer, const Sample &sample, float blend) const;
++    bool drawsGenie(const Sample &sample) const;
++    void drawGenie(render::Renderer &renderer, const Sample &sample) const;
+     base::Rect textureCoverage() const;
+     bool textureReusable(const base::Rect &coverage, const base::Rect &viewport, double scale) const;
+     // `repaint` receives the part to draw again, or empty for all of it.
+     bool textureIsCurrent(render::Renderer &renderer, const base::Rect &coverage,
+                           base::Rect *repaint) const;
+     bool hasBackgroundBlurs() const;
+-    bool drawsGenie(const Sample &sample) const;
+-    void drawGenie(render::Renderer &renderer, const Sample &sample) const;
+     bool readsBackgroundBlurs() const;
+     bool drawsDirectly(bool contentChanged) const;
+     bool hasOpaqueSurface() const;
+@@ -306,6 +312,8 @@ private:
+     mutable std::function<void(const ui::Bitmap &)> m_snapshot;
+     mutable std::function<void(const ui::Bitmap &)> m_landingSnapshot;
+     int m_snapshotPixels = 0;
++    mutable std::function<void(const ui::Bitmap &)> m_preview;
++    int m_previewPixels = 0;
+     std::function<void()> m_finished;
+     bool m_holdAtEnd = false;
+     mutable bool m_holding = false;
+diff --git a/src/scene/window_animation_render.cpp b/src/scene/window_animation_render.cpp
+index a2057db..89e8fda 100644
+--- a/src/scene/window_animation_render.cpp
++++ b/src/scene/window_animation_render.cpp
+@@ -614,8 +614,10 @@ void WindowAnimation::render(render::Renderer &renderer) const
+         const bool blurSuppressed =
+                 renderer.suppressBackgroundBlur || presentedScaled() || m_presentedAt;
+         swapStashedTexture(blurSuppressed);
++        // A preview is read from the texture, so the window draws through it this frame.
++        const bool previewing = m_preview && !renderer.capturing;
+         if (m_style == Style::None && settled() && !renderer.capturing && !children().empty()
+-            && !renderer.suppressBackgroundBlur) {
++            && !renderer.suppressBackgroundBlur && !previewing) {
+             m_texture.reset();
+             m_textureReusable = false;
+             m_directBackdrop = false;
+@@ -625,7 +627,8 @@ void WindowAnimation::render(render::Renderer &renderer) const
+         }
+         const bool contentChanged =
+                 m_textureDamage.hasDamage(*this, coverage, renderer.rasterScale());
+-        const bool direct = !renderer.suppressBackgroundBlur && drawsDirectly(contentChanged);
++        const bool direct =
++                !renderer.suppressBackgroundBlur && !previewing && drawsDirectly(contentChanged);
+         if (!renderer.capturing
+             && (renderer.frameTime < 0 || renderer.frameTime != m_directFrameTime)) {
+             m_directFrameTime = renderer.frameTime;
+@@ -634,12 +637,17 @@ void WindowAnimation::render(render::Renderer &renderer) const
+                 m_textureDrawnAt = m_now();
+             m_contentChanged = contentChanged && settled() && m_texture;
+         }
+-        const bool liveBlur = !renderer.capturing && !renderer.suppressBackgroundBlur
++        const bool liveBlur = !previewing && !renderer.capturing && !renderer.suppressBackgroundBlur
+                 && !blurSuppressed && settled() && !contentChanged
+                 && textureReusable(coverage, outputViewport(renderer, *this), renderer.rasterScale())
+                 && (m_textureBlurSuppressed == blurSuppressed || !hasBackgroundBlurs())
+                 && readsBackgroundBlurs();
+         base::Rect repaint;
++        if (previewing && m_directBackdrop) {
++            // The texture is stale while the window drew directly over its backdrop.
++            m_directBackdrop = false;
++            m_textureReusable = false;
++        }
+         if (liveBlur && m_directBackdrop) {
+             Node::render(renderer);
+             m_presented = {base::RectF(absoluteGeometry()), 1, 1};
+@@ -702,6 +710,8 @@ void WindowAnimation::render(render::Renderer &renderer) const
+         }
+         m_coverage = coverage;
+         m_textureBounds = absoluteGeometry();
++        if (previewing)
++            readPreview(renderer);
+         if (m_style == Style::Popup && m_running) {
+             auto *self = const_cast<WindowAnimation *>(this);
+             self->m_from = self->m_to = base::RectF(m_textureBounds);
+diff --git a/src/shell/common/task_windows.h b/src/shell/common/task_windows.h
+index 6512f20..c8ab1de 100644
+--- a/src/shell/common/task_windows.h
++++ b/src/shell/common/task_windows.h
+@@ -6,6 +6,7 @@
+ #define CUTEFISH_SHELL_COMMON_TASK_WINDOWS_H_
+ 
+ #include <cstdint>
++#include <functional>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -81,6 +82,16 @@ public:
+     virtual void hideApplication(uint64_t id) = 0;
+     virtual void hideOtherApplications(uint64_t keep) = 0;
+ 
++    // A picture of the window as it is now, its longer side at most `maximumPixels`, delivered
++    // later from the event loop; never for a window that is not drawn, such as one that is
++    // minimized or on another desk.
++    virtual void requestPreview(uint64_t /*id*/, int /*maximumPixels*/,
++                                std::function<void(const ui::Bitmap &)> /*callback*/)
++    {
++    }
++    // App Exposé: the overview with only these windows.
++    virtual void showWindows(const std::vector<uint64_t> & /*ids*/) { }
++
+     base::Signal<uint64_t> windowAdded;
+     // id, TaskWindowChange bits
+     base::Signal<uint64_t, uint32_t> windowChanged;
+diff --git a/src/shell/common/wm_task_windows.cpp b/src/shell/common/wm_task_windows.cpp
+index 48d530f..85654d2 100644
+--- a/src/shell/common/wm_task_windows.cpp
++++ b/src/shell/common/wm_task_windows.cpp
+@@ -5,10 +5,14 @@
+ #include "shell/common/wm_task_windows.h"
+ 
+ #include <algorithm>
++#include <chrono>
++#include <set>
+ 
+ #include "compositor/surface.h"
++#include "scene/window_animation.h"
+ #include "ui/bitmap.h"
+ #include "wm/activation.h"
++#include "wm/overview/overview_controller.h"
+ #include "wm/window.h"
+ #include "wm/window_manager.h"
+ #include "wm/window_state.h"
+@@ -62,6 +66,38 @@ const ui::Bitmap *WmTaskWindows::minimizedSnapshot(uint64_t id) const
+     return &window->minimizedSnapshot();
+ }
+ 
++void WmTaskWindows::requestPreview(uint64_t id, int maximumPixels,
++                                   std::function<void(const ui::Bitmap &)> callback)
++{
++    wm::Window *window = resolve(id);
++    auto *animation = window ? dynamic_cast<scene::WindowAnimation *>(window->node()) : nullptr;
++    if (!animation || !callback || window->state()->isMinimized())
++        return;
++    const base::WeakPtr<wm::WindowManager> manager = m_manager.weakPtr();
++    animation->requestPreview(
++            [manager, callback = std::move(callback)](const ui::Bitmap &bitmap) {
++                if (!manager)
++                    return;
++                // Rendering is not the place to change the shell.
++                manager->runLater(std::chrono::milliseconds(0),
++                                  [callback, bitmap] { callback(bitmap); });
++            },
++            maximumPixels);
++}
++
++void WmTaskWindows::showWindows(const std::vector<uint64_t> &ids)
++{
++    wm::OverviewController *overview = m_manager.overview();
++    if (!overview)
++        return;
++    std::set<uint64_t> shown;
++    for (uint64_t id : ids) {
++        if (resolve(id))
++            shown.insert(id);
++    }
++    overview->enterWindows(shown);
++}
++
+ wm::Window *WmTaskWindows::resolve(uint64_t id) const
+ {
+     if (!m_windows.count(id))
+diff --git a/src/shell/common/wm_task_windows.h b/src/shell/common/wm_task_windows.h
+index 333a9bd..6a73578 100644
+--- a/src/shell/common/wm_task_windows.h
++++ b/src/shell/common/wm_task_windows.h
+@@ -41,6 +41,9 @@ public:
+     void quitApplication(uint64_t id) override;
+     void hideApplication(uint64_t id) override;
+     void hideOtherApplications(uint64_t keep) override;
++    void requestPreview(uint64_t id, int maximumPixels,
++                        std::function<void(const ui::Bitmap &)> callback) override;
++    void showWindows(const std::vector<uint64_t> &ids) override;
+ 
+ private:
+     void observe(wm::Window *window);
+diff --git a/src/shell/components.cmake b/src/shell/components.cmake
+index 6cb4f44..066bc49 100644
+--- a/src/shell/components.cmake
++++ b/src/shell/components.cmake
+@@ -29,6 +29,8 @@ add_library(cutefish-shell-dock-view STATIC
+     src/shell/dock/dock_metrics.h
+     src/shell/dock/dock_presentation.cpp
+     src/shell/dock/dock_presentation.h
++    src/shell/dock/dock_previews.cpp
++    src/shell/dock/dock_previews.h
+     src/shell/dock/dock_tooltip.cpp
+     src/shell/dock/dock_tooltip.h
+     src/shell/dock/dock_window.cpp
+diff --git a/src/shell/dock/dock_model.cpp b/src/shell/dock/dock_model.cpp
+index 7b0b835..a756bcc 100644
+--- a/src/shell/dock/dock_model.cpp
++++ b/src/shell/dock/dock_model.cpp
+@@ -277,6 +277,14 @@ std::vector<DockModel::WindowInfo> DockModel::windows(const std::string &id) con
+     return list;
+ }
+ 
++void DockModel::showAllWindows(const std::string &id)
++{
++    const DockItem *item = findById(id);
++    if (!item || item->windows.empty())
++        return;
++    m_windows.showWindows(item->windows);
++}
++
+ std::shared_ptr<compositor::MenuModel> DockModel::dockMenu(const std::string &id) const
+ {
+     const DockItem *item = findById(id);
+diff --git a/src/shell/dock/dock_model.h b/src/shell/dock/dock_model.h
+index ce56aff..eb7d31e 100644
+--- a/src/shell/dock/dock_model.h
++++ b/src/shell/dock/dock_model.h
+@@ -102,6 +102,9 @@ public:
+         bool active;
+     };
+     std::vector<WindowInfo> windows(const std::string &id) const;
++    // App Exposé for the item's windows.
++    void showAllWindows(const std::string &id);
++    TaskWindows &taskWindows() const { return m_windows; }
+     std::shared_ptr<compositor::MenuModel> dockMenu(const std::string &id) const;
+ 
+     bool openNewInstance(const std::string &id);
+diff --git a/src/shell/dock/dock_previews.cpp b/src/shell/dock/dock_previews.cpp
+new file mode 100644
+index 0000000..98013e6
+--- /dev/null
++++ b/src/shell/dock/dock_previews.cpp
+@@ -0,0 +1,350 @@
++// Copyright 2026 Reion Wong <reionwong@gmail.com>
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "shell/dock/dock_previews.h"
++
++#include <algorithm>
++#include <cmath>
++
++#include "shell/common/task_windows.h"
++#include "shell/dock/dock.h"
++#include "shell/dock/dock_model.h"
++#include "shell/dock/dock_settings.h"
++#include "shell/dock/dock_window.h"
++#include "shell/shell_data.h"
++#include "shell/shell_host.h"
++#include "shell/shell_window.h"
++#include "ui/bitmap.h"
++#include "ui/bubble_shape.h"
++#include "ui/embedded_window.h"
++#include "ui/image.h"
++#include "ui/label.h"
++#include "ui/painter.h"
++#include "ui/theme.h"
++#include "ui/view.h"
++#include "ui/window.h"
++
++namespace cutefish::shell {
++
++namespace {
++
++// The picture's box in a tile, in logical pixels, at the most.
++constexpr double kPictureWidth = 220;
++constexpr double kPictureHeight = 140;
++// The smallest a picture's box shrinks to when many windows share the screen's width.
++constexpr double kMinimumPictureWidth = 96;
++constexpr double kTilePadding = 6;
++constexpr double kTitleGap = 4;
++// Asked for at this multiple of the box, so pictures stay sharp on scaled outputs.
++constexpr double kPictureOversample = 2;
++
++// Unpremultiplied 0xAARRGGBB, as Painter::drawImage takes it.
++ui::Image imageFromBitmap(const ui::Bitmap &bitmap)
++{
++    if (bitmap.isNull())
++        return {};
++    const ui::Bitmap rgba = bitmap.converted(ui::Bitmap::Format::Rgba8888Premultiplied);
++    ui::Image image(rgba.width(), rgba.height());
++    for (int y = 0; y < rgba.height(); ++y) {
++        const uint8_t *line = rgba.constScanLine(y);
++        uint32_t *out = image.bits() + size_t(y) * rgba.width();
++        for (int x = 0; x < rgba.width(); ++x) {
++            const uint8_t *pixel = line + size_t(x) * 4;
++            const uint32_t a = pixel[3];
++            const auto channel = [a](uint32_t value) {
++                return a ? std::min<uint32_t>(255, (value * 255 + a / 2) / a) : 0;
++            };
++            out[x] = a << 24 | channel(pixel[0]) << 16 | channel(pixel[1]) << 8 | channel(pixel[2]);
++        }
++    }
++    return image;
++}
++
++} // namespace
++
++class DockPreviews::Content : public ui::View
++{
++public:
++    explicit Content(DockPreviews *previews)
++        : m_previews(previews)
++    {
++        setTracksHover(true);
++    }
++
++protected:
++    void hoverChanged() override
++    {
++        if (m_previews->onHoverChanged)
++            m_previews->onHoverChanged(isHovered());
++    }
++
++private:
++    DockPreviews *m_previews;
++};
++
++class DockPreviews::Tile : public ui::View
++{
++public:
++    Tile(DockPreviews *previews, uint64_t window, const std::string &title)
++        : m_previews(previews)
++        , m_window(window)
++    {
++        setTracksHover(true);
++        m_label = addChild<ui::Label>(title);
++        m_label->setElide(ui::Label::Elide::Right);
++        m_label->setTextAlignment(ui::Label::TextAlignment::Center);
++        m_label->setFontSize(ui::Theme::current().smallFontSize());
++    }
++
++    uint64_t window() const { return m_window; }
++
++    void setPicture(ui::Image image)
++    {
++        m_picture = std::move(image);
++        requestPaint();
++    }
++
++    double titleHeight() const { return std::ceil(m_label->sizeHint().height); }
++
++    // `picture` is the box the window's picture fits in, in the tile's coordinates.
++    void arrange(const ui::RectF &picture)
++    {
++        m_box = picture;
++        const double height = titleHeight();
++        m_label->setGeometry({kTilePadding, picture.bottom() + kTitleGap,
++                              localRect().width - 2 * kTilePadding, height});
++        requestPaint();
++    }
++
++    bool acceptsPointer() const override { return true; }
++
++protected:
++    void hoverChanged() override { requestPaint(); }
++
++    void pointerPress(const ui::PointerEvent &) override { m_pressed = true; }
++
++    void pointerRelease(const ui::PointerEvent &event) override
++    {
++        if (!std::exchange(m_pressed, false) || !localRect().contains(event.position))
++            return;
++        if (m_previews->onActivate)
++            m_previews->onActivate(m_window);
++    }
++
++    void paint(ui::Painter &painter) override
++    {
++        const ui::Theme &theme = ui::Theme::current();
++        if (isHovered())
++            painter.fillRoundedRect(localRect(), theme.mediumRadius, theme.text.withAlpha(0.1));
++        const double radius = theme.smallRadius;
++        if (m_picture.isNull()) {
++            // A window that draws nothing now, such as one on another desk.
++            painter.fillRoundedRect(m_box, radius, theme.text.withAlpha(0.08));
++            return;
++        }
++        // Fitted in the box and centred, keeping the window's shape.
++        const double scale = std::min(m_box.width / m_picture.width(), m_box.height / m_picture.height());
++        const double width = m_picture.width() * scale;
++        const double height = m_picture.height() * scale;
++        const ui::RectF drawn {std::round(m_box.x + (m_box.width - width) / 2),
++                               std::round(m_box.y + (m_box.height - height) / 2), std::round(width),
++                               std::round(height)};
++        painter.save();
++        painter.clipRoundedRect(drawn, radius);
++        painter.drawImage(m_picture, drawn);
++        painter.restore();
++    }
++
++private:
++    DockPreviews *m_previews;
++    uint64_t m_window;
++    ui::Label *m_label = nullptr;
++    ui::Image m_picture;
++    ui::RectF m_box;
++    bool m_pressed = false;
++};
++
++DockPreviews::DockPreviews(DockWindow *dock, Shell *shell)
++    : m_dock(dock)
++    , m_shell(shell)
++    , m_generation(std::make_shared<int>(0))
++{
++}
++
++DockPreviews::~DockPreviews()
++{
++    m_tiles.clear();
++    m_window.reset();
++}
++
++bool DockPreviews::isShown() const
++{
++    return m_window && !m_window->isHidden() && !m_application.empty();
++}
++
++bool DockPreviews::isHovered() const
++{
++    return isShown() && m_content && m_content->isHovered();
++}
++
++void DockPreviews::hide()
++{
++    ++*m_generation;
++    m_application.clear();
++    if (m_window)
++        m_window->hide();
++}
++
++void DockPreviews::show(const std::string &application, const base::PointF &target, double farSide)
++{
++    DockModel &model = m_dock->dock().applications();
++    const std::vector<DockModel::WindowInfo> windows = model.windows(application);
++    if (windows.empty()) {
++        hide();
++        return;
++    }
++    ++*m_generation;
++    m_application = application;
++
++    auto content = std::make_unique<Content>(this);
++    m_content = content.get();
++    m_tiles.clear();
++    for (const DockModel::WindowInfo &info : windows)
++        m_tiles.push_back(m_content->addChild<Tile>(this, info.id, info.title));
++    // The tiles must exist before the content is handed over and laid out.
++    if (!m_window) {
++        ui::PopupPlacement placement;
++        placement.anchorRect = {0, 0, 1, 1};
++        placement.anchor = ui::PopupAnchor::TopLeft;
++        placement.gravity = ui::PopupAnchor::BottomRight;
++        placement.flipX = placement.flipY = placement.slide = false;
++        m_window = ui::Window::createPopup(m_dock->window()->window(), placement, false);
++    }
++    m_window->setContentView(std::move(content));
++    place(target, farSide);
++
++    TaskWindows &tasks = model.taskWindows();
++    const std::weak_ptr<int> generation = m_generation;
++    const int current = *m_generation;
++    const int pixels = int(std::ceil(std::max(kPictureWidth, kPictureHeight) * kPictureOversample));
++    for (Tile *tile : m_tiles) {
++        const uint64_t id = tile->window();
++        if (const ui::Bitmap *snapshot = tasks.minimizedSnapshot(id)) {
++            tile->setPicture(imageFromBitmap(*snapshot));
++            continue;
++        }
++        tasks.requestPreview(id, pixels, [this, generation, current, id](const ui::Bitmap &bitmap) {
++            const std::shared_ptr<int> alive = generation.lock();
++            if (!alive || *alive != current)
++                return;
++            previewArrived(id, bitmap);
++        });
++    }
++}
++
++void DockPreviews::previewArrived(uint64_t window, const ui::Bitmap &bitmap)
++{
++    for (Tile *tile : m_tiles) {
++        if (tile->window() == window)
++            tile->setPicture(imageFromBitmap(bitmap));
++    }
++}
++
++void DockPreviews::place(const base::PointF &target, double farSide)
++{
++    const DockSettings::Direction direction = m_dock->dock().settings().direction();
++    const bool across = direction != DockSettings::Bottom;
++    const ui::Theme &theme = ui::Theme::current();
++
++    const base::Rect dockWindow = m_dock->window()->geometry();
++    const Shell::Output *output = m_shell->output({});
++    base::Rect available = output ? m_shell->workArea(*output) : base::Rect();
++    available.translate(-dockWindow.x(), -dockWindow.y());
++
++    ui::BubbleShape bubble;
++    bubble.radius = theme.bigRadius;
++    bubble.continuousCorners = true;
++    bubble.arrowEdge = direction == DockSettings::Bottom ? ui::BubbleShape::Edge::Bottom
++            : direction == DockSettings::Left            ? ui::BubbleShape::Edge::Left
++                                                         : ui::BubbleShape::Edge::Right;
++
++    // Tiles in a row above a bottom dock and in a column beside a side one, shrunk to fit.
++    const size_t count = m_tiles.size();
++    const double spacing = theme.smallSpacing;
++    const double inset = theme.smallSpacing;
++    const double titleHeight = m_tiles.empty() ? 0 : m_tiles.front()->titleHeight();
++    double pictureWidth = kPictureWidth;
++    double pictureHeight = kPictureHeight;
++    const double chrome = 2 * inset + bubble.arrowLength;
++    if (!across) {
++        const double room = available.width() - chrome - spacing * double(count - 1);
++        const double tileRoom = room / double(count) - 2 * kTilePadding;
++        pictureWidth = std::clamp(std::floor(tileRoom), kMinimumPictureWidth, kPictureWidth);
++        pictureHeight = std::round(pictureWidth * kPictureHeight / kPictureWidth);
++    } else {
++        const double tile = kPictureHeight + titleHeight + kTitleGap + 2 * kTilePadding;
++        const double room = available.height() - chrome - spacing * double(count - 1);
++        const double fit = room / double(count);
++        if (fit < tile) {
++            pictureHeight = std::max(48.0, std::floor(fit - titleHeight - kTitleGap - 2 * kTilePadding));
++            pictureWidth = std::round(pictureHeight * kPictureWidth / kPictureHeight);
++        }
++    }
++    const double tileWidth = pictureWidth + 2 * kTilePadding;
++    const double tileHeight = pictureHeight + titleHeight + kTitleGap + 2 * kTilePadding;
++    const double contentWidth = across ? tileWidth : tileWidth * count + spacing * double(count - 1);
++    const double contentHeight = across ? tileHeight * count + spacing * double(count - 1) : tileHeight;
++
++    const double width = std::ceil(contentWidth + 2 * inset + (across ? bubble.arrowLength : 0));
++    const double height = std::ceil(contentHeight + 2 * inset + (across ? 0 : bubble.arrowLength));
++    bubble.width = width;
++    bubble.height = height;
++
++    const auto within = [](double position, double size, double start, double length) {
++        return std::round(std::max(start, std::min(position - size / 2, start + length - size)));
++    };
++    const double gap = theme.smallSpacing;
++    double x = 0;
++    double y = 0;
++    if (across) {
++        x = direction == DockSettings::Left ? farSide + gap : farSide - gap - width;
++        y = within(target.y(), height, available.y(), available.height());
++        bubble.arrowPosition = target.y() - y;
++    } else {
++        x = within(target.x(), width, available.x(), available.width());
++        y = farSide - gap - height;
++        bubble.arrowPosition = target.x() - x;
++    }
++    const ui::RectF body = bubble.bodyRect();
++
++    for (size_t index = 0; index < count; ++index) {
++        Tile *tile = m_tiles[index];
++        const double step = double(index) * ((across ? tileHeight : tileWidth) + spacing);
++        tile->setGeometry({body.x + inset + (across ? 0 : step), body.y + inset + (across ? step : 0),
++                           tileWidth, tileHeight});
++        tile->arrange({kTilePadding, kTilePadding, pictureWidth, pictureHeight});
++    }
++    m_content->setGeometry({0, 0, width, height});
++
++    ui::PopupPlacement placement;
++    placement.anchorRect = {x, y, 1, 1};
++    placement.anchor = ui::PopupAnchor::TopLeft;
++    placement.gravity = ui::PopupAnchor::BottomRight;
++    placement.flipX = placement.flipY = placement.slide = false;
++    m_window->resize({width, height});
++    m_window->setPopupPlacement(placement);
++    m_window->show();
++
++    ShellWindow *popup = m_shell->host()->windowFor(static_cast<ui::EmbeddedWindow *>(m_window.get()));
++    if (!popup)
++        return;
++    const render::GlassParams glass = theme.darkMode ? popupGlass(0.17, 0.17, 0.19, 0.6)
++                                                     : popupGlass(1, 1, 1, 0.6);
++    const base::Rect region(int(std::floor(body.x)), int(std::floor(body.y)), int(std::ceil(body.width)),
++                            int(std::ceil(body.height)));
++    const double radius = std::min(bubble.radius, std::min(body.width, body.height) / 2);
++    popup->setBackgroundBlur(region, int(std::lround(radius)), glass, bubble.path());
++}
++
++} // namespace cutefish::shell
+diff --git a/src/shell/dock/dock_previews.h b/src/shell/dock/dock_previews.h
+new file mode 100644
+index 0000000..3c6a29b
+--- /dev/null
++++ b/src/shell/dock/dock_previews.h
+@@ -0,0 +1,69 @@
++// Copyright 2026 Reion Wong <reionwong@gmail.com>
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CUTEFISH_SHELL_DOCK_DOCK_PREVIEWS_H_
++#define CUTEFISH_SHELL_DOCK_DOCK_PREVIEWS_H_
++
++#include <cstdint>
++#include <functional>
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "base/geometry.h"
++
++namespace cutefish::ui {
++class Bitmap;
++class View;
++class Window;
++} // namespace cutefish::ui
++
++namespace cutefish::shell {
++
++class DockWindow;
++class Shell;
++
++// A bubble at an application's dock icon with a picture of each of its windows; clicking one
++// brings that window forward.
++class DockPreviews
++{
++public:
++    DockPreviews(DockWindow *dock, Shell *shell);
++    ~DockPreviews();
++
++    // `target` is the icon's centre and `farSide` the dock's far edge, in the dock window's
++    // coordinates, as DockTooltip::show() takes them.
++    void show(const std::string &application, const base::PointF &target, double farSide);
++    void hide();
++    bool isShown() const;
++    // The application shown, or empty.
++    const std::string &application() const { return m_application; }
++    bool isHovered() const;
++    ui::Window *window() const { return m_window.get(); }
++
++    // The pointer entered (true) or left (false) the bubble.
++    std::function<void(bool)> onHoverChanged;
++    // A window was chosen; the bubble hides itself first.
++    std::function<void(uint64_t)> onActivate;
++
++    class Tile;
++    class Content;
++
++private:
++    void place(const base::PointF &target, double farSide);
++    void previewArrived(uint64_t window, const ui::Bitmap &bitmap);
++
++    DockWindow *m_dock;
++    Shell *m_shell;
++    std::unique_ptr<ui::Window> m_window;
++    Content *m_content = nullptr;
++    std::vector<Tile *> m_tiles;
++    std::string m_application;
++    // Pictures asked for before a hide arrive to nothing.
++    std::shared_ptr<int> m_generation;
++};
++
++} // namespace cutefish::shell
++
++#endif // CUTEFISH_SHELL_DOCK_DOCK_PREVIEWS_H_
+diff --git a/src/shell/dock/dock_window.cpp b/src/shell/dock/dock_window.cpp
+index 98fe794..32cb529 100644
+--- a/src/shell/dock/dock_window.cpp
++++ b/src/shell/dock/dock_window.cpp
+@@ -19,6 +19,7 @@
+ #include "shell/dock/dock.h"
+ #include "shell/dock/dock_icon.h"
+ #include "shell/dock/dock_presentation.h"
++#include "shell/dock/dock_previews.h"
+ #include "shell/dock/dock_tooltip.h"
+ #include "shell/shell_data.h"
+ #include "shell/shell_window.h"
+@@ -209,6 +210,8 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
+     , m_raiseTimer(core::mainLoop())
+     , m_reorderTimer(core::mainLoop())
+     , m_tooltipHide(core::mainLoop())
++    , m_previewWait(core::mainLoop())
++    , m_previewHide(core::mainLoop())
+     , m_dockMenuWait(core::mainLoop())
+     , m_strutSettle(core::mainLoop())
+ {
+@@ -238,6 +241,32 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
+     m_tooltipHide.setSingleShot(true);
+     m_tooltipHide.setInterval(std::chrono::milliseconds(150));
+     m_tooltipHide.onTimeout = [this] { hideTooltip(); };
++
++    m_previews = std::make_unique<DockPreviews>(this, shell);
++    m_previews->onHoverChanged = [this](bool hovered) {
++        if (hovered)
++            m_previewHide.stop();
++        else
++            m_previewHide.start();
++    };
++    m_previews->onActivate = [this](uint64_t window) {
++        hidePreviews();
++        m_dock->applications().activateWindow(window);
++    };
++    // Long enough that sweeping along the dock shows names, not pictures.
++    m_previewWait.setSingleShot(true);
++    m_previewWait.setInterval(std::chrono::milliseconds(450));
++    m_previewWait.onTimeout = [this] {
++        if (m_previewIcon)
++            showPreviews(m_previewIcon);
++    };
++    // Room to move from the icon into the bubble.
++    m_previewHide.setSingleShot(true);
++    m_previewHide.setInterval(std::chrono::milliseconds(300));
++    m_previewHide.onTimeout = [this] {
++        if (!m_previewIcon && !m_previews->isHovered())
++            hidePreviews();
++    };
+     m_dockMenuWait.setSingleShot(true);
+     m_dockMenuWait.setInterval(std::chrono::milliseconds(150));
+     m_strutSettle.setSingleShot(true);
+@@ -324,6 +353,7 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
+     }));
+     m_subscriptions.push_back(settings.directionChanged.connect([this] {
+         hideTooltip();
++        hidePreviews();
+         resize(false);
+     }));
+     m_subscriptions.push_back(settings.visibilityChanged.connect([this] { resize(false); }));
+@@ -389,6 +419,7 @@ DockWindow::~DockWindow()
+     m_retired.clear();
+     m_dock->primaryGeometry = nullptr;
+     m_menu.reset();
++    m_previews.reset();
+     m_tooltip.reset();
+     m_magnificationFrames.reset();
+     m_applications.reset();
+diff --git a/src/shell/dock/dock_window.h b/src/shell/dock/dock_window.h
+index dde3fad..22a30a4 100644
+--- a/src/shell/dock/dock_window.h
++++ b/src/shell/dock/dock_window.h
+@@ -47,6 +47,7 @@ namespace cutefish::shell {
+ class Dock;
+ class DockIcon;
+ class DockPresentation;
++class DockPreviews;
+ class DockTooltip;
+ class ShellWindow;
+ 
+@@ -99,6 +100,8 @@ public:
+     void iconBounced(DockIcon *icon);
+     void iconMenuRequested(DockIcon *icon);
+     void hideTooltip();
++    void hidePreviews();
++    DockPreviews *previews() const { return m_previews.get(); }
+ 
+ private:
+     class MagnificationFrames;
+@@ -175,6 +178,9 @@ private:
+     base::Rect applicationSlot(double position) const;
+     double place(double position, double rest) const;
+     void showTooltip(DockIcon *icon);
++    // Window previews for an application icon with more than one window.
++    bool wantsPreviews(DockIcon *icon) const;
++    void showPreviews(DockIcon *icon);
+     ui::Bitmap iconImage(DockIcon *icon, double *scale) const;
+     base::PointF iconCentre(DockIcon *icon) const;
+     double distanceOffDock(const base::PointF &position) const;
+@@ -257,6 +263,11 @@ private:
+     std::unique_ptr<DockTooltip> m_tooltip;
+     DockIcon *m_tooltipOwner = nullptr;
+     base::Timer m_tooltipHide;
++    std::unique_ptr<DockPreviews> m_previews;
++    // The icon the pointer rests on that previews are for, while it is there.
++    DockIcon *m_previewIcon = nullptr;
++    base::Timer m_previewWait;
++    base::Timer m_previewHide;
+     std::unique_ptr<ui::Menu> m_menu;
+     DockIcon *m_menuIcon = nullptr;
+     bool m_menuOpen = false;
+diff --git a/src/shell/dock/dock_window_interaction.cpp b/src/shell/dock/dock_window_interaction.cpp
+index 7156e2c..4cf9d1c 100644
+--- a/src/shell/dock/dock_window_interaction.cpp
++++ b/src/shell/dock/dock_window_interaction.cpp
+@@ -19,6 +19,7 @@
+ #include "shell/dock/dock.h"
+ #include "shell/dock/dock_icon.h"
+ #include "shell/dock/dock_presentation.h"
++#include "shell/dock/dock_previews.h"
+ #include "shell/dock/dock_tooltip.h"
+ #include "shell/shell_window.h"
+ #include "ui/bubble_shape.h"
+@@ -44,18 +45,68 @@ void DockWindow::iconHovered(DockIcon *icon, bool hovered)
+ {
+     if (hovered) {
+         m_tooltipHide.stop();
++        m_previewHide.stop();
++        if (!wantsPreviews(icon)) {
++            m_previewIcon = nullptr;
++            m_previewWait.stop();
++            hidePreviews();
++            showTooltip(icon);
++            return;
++        }
++        m_previewIcon = icon;
++        // Moving between icons while one bubble is open moves the bubble at once.
++        if (m_previews->isShown()) {
++            showPreviews(icon);
++            return;
++        }
+         showTooltip(icon);
++        m_previewWait.start();
+         return;
+     }
++    if (m_previewIcon == icon) {
++        m_previewIcon = nullptr;
++        m_previewWait.stop();
++        if (m_previews->isShown())
++            m_previewHide.start();
++    }
+     // The next item's enter arrives before this leave now that the slots
+     // touch, and it already owns the tooltip.
+     if (m_tooltipOwner == icon)
+         m_tooltipHide.start();
+ }
+ 
++bool DockWindow::wantsPreviews(DockIcon *icon) const
++{
++    if (!icon || icon->kind() != DockIcon::Kind::Application || icon->key() == DockModel::kLaunchpadId
++        || isDraggingIcon())
++        return false;
++    return m_dock->applications().windows(icon->key()).size() > 1;
++}
++
++void DockWindow::showPreviews(DockIcon *icon)
++{
++    m_previewWait.stop();
++    if (m_menuOpen || !wantsPreviews(icon))
++        return;
++    hideTooltip();
++    const ui::RectF slot = icon->geometry();
++    const ui::RectF rect = icon->magnifiedIconRect();
++    m_previews->show(icon->key(),
++                     base::PointF(slot.x + rect.x + rect.width / 2, slot.y + rect.y + rect.height / 2),
++                     farSide(icon));
++}
++
++void DockWindow::hidePreviews()
++{
++    m_previewWait.stop();
++    m_previewHide.stop();
++    if (m_previews)
++        m_previews->hide();
++}
++
+ void DockWindow::showTooltip(DockIcon *icon)
+ {
+-    if (m_menuOpen || icon->toolTipText().empty())
++    if (m_menuOpen || icon->toolTipText().empty() || (m_previews && m_previews->isShown()))
+         return;
+     m_tooltipOwner = icon;
+     const ui::RectF slot = icon->geometry();
+@@ -100,6 +151,7 @@ void DockWindow::hideTooltip()
+ 
+ void DockWindow::iconClicked(DockIcon *icon, int button)
+ {
++    hidePreviews();
+     switch (icon->kind()) {
+     case DockIcon::Kind::Application:
+         if (button == int(ui::MouseButton::Left))
+@@ -146,8 +198,10 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
+             menu->setItemChecked(index, window.active);
+             menu->setItemMaximumWidth(index, 320);
+         }
+-        if (!windows.empty())
++        if (!windows.empty()) {
++            menu->addItem(tr("Show All Windows"), [&model, id] { model.showAllWindows(id); });
+             menu->addSeparator();
++        }
+         if (dockMenu && addDockMenuEntries(*menu, dockMenu, 0))
+             menu->addSeparator();
+         if (item.pinnable() || (item.missing && item.isPinned)) {
+@@ -241,6 +295,7 @@ bool DockWindow::addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compos
+ void DockWindow::popupMenu(DockIcon *icon, std::unique_ptr<ui::Menu> menu)
+ {
+     hideTooltip();
++    hidePreviews();
+     if (m_menu)
+         m_menu->close();
+     if (m_menuIcon)
+diff --git a/src/shell/dock/dock_window_layout.cpp b/src/shell/dock/dock_window_layout.cpp
+index a259711..547e4ee 100644
+--- a/src/shell/dock/dock_window_layout.cpp
++++ b/src/shell/dock/dock_window_layout.cpp
+@@ -359,6 +359,10 @@ void DockWindow::layoutItems()
+         }
+         if (m_tooltipOwner == it->second)
+             hideTooltip();
++        if (m_previewIcon == it->second) {
++            m_previewIcon = nullptr;
++            hidePreviews();
++        }
+         if (m_menuIcon == it->second)
+             m_menuIcon = nullptr;
+         if (m_drop.hovered == it->second)
+@@ -399,6 +403,10 @@ void DockWindow::layoutItems()
+         }
+         if (m_tooltipOwner == it->second)
+             hideTooltip();
++        if (m_previewIcon == it->second) {
++            m_previewIcon = nullptr;
++            hidePreviews();
++        }
+         if (m_menuIcon == it->second)
+             m_menuIcon = nullptr;
+         if (m_drop.hovered == it->second)
+diff --git a/src/wm/overview/overview_controller.cpp b/src/wm/overview/overview_controller.cpp
+index 96a377a..745651d 100644
+--- a/src/wm/overview/overview_controller.cpp
++++ b/src/wm/overview/overview_controller.cpp
+@@ -113,6 +113,8 @@ bool OverviewController::isOverviewWindow(const Window *window) const
+         || window->isHidden() || window->isDragPreview()
+         || !animationOf(window) || window->bounds().isEmpty())
+         return false;
++    if (m_only && !m_only->contains(window->id()))
++        return false;
+     return m_manager->desks()->belongsToActiveDesk(window);
+ }
+ 
+@@ -572,6 +574,7 @@ void OverviewController::begin()
+ void OverviewController::finish()
+ {
+     m_state = State::Hidden;
++    m_only.reset();
+     m_items.clear();
+     m_bars.clear();
+     m_barDesks.clear();
+@@ -621,6 +624,22 @@ void OverviewController::toggle()
+         enter();
+ }
+ 
++bool OverviewController::enterWindows(const std::set<uint64_t> &ids)
++{
++    if (ids.empty())
++        return false;
++    if (m_state != State::Hidden) {
++        exit();
++        return false;
++    }
++    m_only = ids;
++    if (!enter()) {
++        m_only.reset();
++        return false;
++    }
++    return true;
++}
++
+ bool OverviewController::enter()
+ {
+     if (!m_node || !m_manager->allowsActivation())
+diff --git a/src/wm/overview/overview_controller.h b/src/wm/overview/overview_controller.h
+index ec56424..8b52e98 100644
+--- a/src/wm/overview/overview_controller.h
++++ b/src/wm/overview/overview_controller.h
+@@ -5,6 +5,7 @@
+ #ifndef CUTEFISH_WM_OVERVIEW_OVERVIEW_CONTROLLER_H_
+ #define CUTEFISH_WM_OVERVIEW_OVERVIEW_CONTROLLER_H_
+ 
++#include <cstdint>
+ #include <optional>
+ #include <set>
+ #include <vector>
+@@ -71,6 +72,9 @@ public:
+ 
+     void toggle();
+     bool enter();
++    // App Exposé: the overview with only these windows, of one application. While it is
++    // already shown, it leaves instead, as toggle() does.
++    bool enterWindows(const std::set<uint64_t> &ids);
+     // Activates `window` first when given.
+     void exit(Window *window = nullptr);
+     void exitImmediately();
+@@ -179,6 +183,8 @@ private:
+     std::set<Window *> m_faded;
+     input::EventSink *m_next = nullptr;
+     State m_state = State::Hidden;
++    // Set while App Exposé shows only some windows.
++    std::optional<std::set<uint64_t>> m_only;
+     std::vector<Item> m_items;
+     std::vector<scene::OverviewDeskBarNode::Bar> m_bars;
+     std::vector<std::vector<Desk *>> m_barDesks;
+-- 
+2.53.0
+

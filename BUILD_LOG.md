@@ -96,6 +96,8 @@ Upstream's `cutefish-desktop` meta-package must be patched for this laptop:
 | `qt-plugins/0001` Qt 6.10 | `QWindowSystemInterface::handleThemeChange(QWindow*)` lost its window argument in Qt 6.10 (AnduinOS ships 6.10.2; upstream targets Debian 13's 6.8). The no-argument call reaches every window, which is what upstream's loop did. Written in the form the Cutefish maintainer asked for on cutefishos/qt-plugins#8 (a single call, no version check); that PR was closed without the change, so the fix isn't upstream yet. |
 | `cutefish-core/0001` session environment | The session syncs `GSETTINGS_BACKEND=keyfile`, `QT_QPA_PLATFORMTHEME=cutefish` and its desktop names into the user's systemd manager, which outlives the login. GNOME started after a Cutefish logout (same boot) read Cutefish's keyfile and lost AnduinOS's look (seen on the laptop, 2026-12-05). The session now unsets them when it ends. |
 | `cutefish-dm/0001` session wrapper | Clears the same variables before any session starts, for a Cutefish session that crashed before its cleanup. |
+| `cutefish-compositor/0001` genie minimize | A macOS-style Genie effect for minimize and restore: the window bends into a funnel and pours into its dock slot. `Dock/MinimizeEffect=genie` (default) or `scale` (upstream's straight shrink) in `shell.conf`, applied without a restart. A feature, not AnduinOS-specific: to be offered to Cutefish upstream. |
+| `cutefish-compositor/0002` dock window previews | Resting on the dock icon of an app with two or more windows shows a picture and title of each; clicking one brings it forward. The icon's menu gets "Show All Windows", the overview with only that app's windows (macOS's App Exposé). Not AnduinOS-specific: to be offered upstream. |
 
 ## Build runs
 

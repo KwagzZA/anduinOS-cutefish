@@ -1,0 +1,485 @@
+From 86d2ac656fb8ba94ab2d5fbdec58831e27fe65ec Mon Sep 17 00:00:00 2001
+From: KwagzZA <29140089+KwagzZA@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:27:40 +0200
+Subject: [PATCH 1/2] feat(scene): add a genie minimize effect
+
+Minimizing to the dock can now bend the window into a funnel and pour it
+into its dock slot, as macOS's Genie effect does; restoring plays it
+backwards. The current straight shrink stays available as "scale".
+
+The window's snapshot is drawn as thin strips, each a quadrilateral of
+the texture, through a new Renderer::drawTextureWarped(). The sides bend
+first; then the window slides through the funnel, its rows nearest the
+dock landing first. The genie flows toward the dock's edge.
+
+Dock/MinimizeEffect in shell.conf picks it: "genie" (the default) or
+"scale". It is read with the rest of the dock's settings, so a change
+takes effect without restarting.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/render/egl_renderer.h             |   2 +
+ src/render/egl_renderer_draw.cpp      |  39 +++++++
+ src/render/renderer.h                 |  28 +++++
+ src/scene/window_animation.cpp        |  35 +++++-
+ src/scene/window_animation.h          |  27 ++++-
+ src/scene/window_animation_render.cpp | 148 +++++++++++++++++++++++++-
+ src/wm/dock_preferences.cpp           |  27 +++++
+ 7 files changed, 300 insertions(+), 6 deletions(-)
+
+diff --git a/src/render/egl_renderer.h b/src/render/egl_renderer.h
+index 8a44eaf..d276916 100644
+--- a/src/render/egl_renderer.h
++++ b/src/render/egl_renderer.h
+@@ -98,6 +98,8 @@ public:
+                            const base::AffineTransform &mapping) override;
+     void drawTextureMappedRects(Texture *texture, const std::vector<MappedRect> &rects,
+                                 float alpha) override;
++    void drawTextureWarped(Texture *texture, const std::vector<WarpedStrip> &strips,
++                           float alpha) override;
+ 
+     std::unique_ptr<Texture> createTexture(const base::Size &size, const uint8_t *pixels, int stride,
+                                            PixelFormat format) override;
+diff --git a/src/render/egl_renderer_draw.cpp b/src/render/egl_renderer_draw.cpp
+index e9edafa..64d967b 100644
+--- a/src/render/egl_renderer_draw.cpp
++++ b/src/render/egl_renderer_draw.cpp
+@@ -358,6 +358,45 @@ void EglRenderer::drawTextureMappedRects(Texture *texture, const std::vector<Map
+         drawTextureQuads(glTexture, quads, count, alpha);
+ }
+ 
++void EglRenderer::drawTextureWarped(Texture *texture, const std::vector<WarpedStrip> &strips,
++                                    float alpha)
++{
++    auto *glTexture = dynamic_cast<GlTexture *>(texture);
++    if (!m_current || !glTexture || strips.empty())
++        return;
++    // The content's part of the texture, as drawTextureTransformed() maps it.
++    base::RectF content(0, 0, 1, 1);
++    if (!glTexture->contentPixels.isEmpty()) {
++        const double width = glTexture->size().width();
++        const double height = glTexture->size().height();
++        content = base::RectF(glTexture->contentPixels.x() / width,
++                              glTexture->contentPixels.y() / height,
++                              glTexture->contentPixels.width() / width,
++                              glTexture->contentPixels.height() / height);
++    }
++    constexpr size_t kBatch = 16;
++    TextureQuad quads[kBatch];
++    size_t count = 0;
++    for (const WarpedStrip &strip : strips) {
++        TextureQuad &quad = quads[count++];
++        quadFor({strip.corners[0] - m_pass.offset(), strip.corners[1] - m_pass.offset(),
++                 strip.corners[2] - m_pass.offset(), strip.corners[3] - m_pass.offset()},
++                quad.vertices);
++        for (int i = 0; i < 4; ++i) {
++            const double u = content.x() + strip.uv[i].x() * content.width();
++            const double v = content.y() + strip.uv[i].y() * content.height();
++            quad.texCoords[2 * i] = float(u);
++            quad.texCoords[2 * i + 1] = float(glTexture->inverted ? 1 - v : v);
++        }
++        if (count == kBatch) {
++            drawTextureQuads(glTexture, quads, count, alpha);
++            count = 0;
++        }
++    }
++    if (count)
++        drawTextureQuads(glTexture, quads, count, alpha);
++}
++
+ void EglRenderer::alignTextureDraw(const Texture *texture, const base::RectF &target,
+                                    const base::AffineTransform &mapping, base::RectF &aligned,
+                                    base::AffineTransform &texelMapping) const
+diff --git a/src/render/renderer.h b/src/render/renderer.h
+index eed79c4..187d197 100644
+--- a/src/render/renderer.h
++++ b/src/render/renderer.h
+@@ -6,6 +6,7 @@
+ #define CUTEFISH_RENDER_RENDERER_H_
+ 
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <cstdint>
+ #include <functional>
+@@ -265,6 +266,33 @@ public:
+             drawTextureMapped(texture, rect.target.toEnclosingRect(), alpha, rect.mapping);
+     }
+ 
++    // A quadrilateral of the texture: `corners` in logical coordinates and `uv` in [0, 1] of
++    // the texture's content, both in triangle-strip order (the two triangles are 0 1 2 and 2 1 3).
++    // Many thin strips bend a picture, as the genie minimize does.
++    struct WarpedStrip {
++        std::array<base::PointF, 4> corners;
++        std::array<base::PointF, 4> uv;
++    };
++
++    // The default draws the whole texture over the strips' bounds.
++    virtual void drawTextureWarped(Texture *texture, const std::vector<WarpedStrip> &strips,
++                                   float alpha)
++    {
++        if (strips.empty())
++            return;
++        double left = strips.front().corners[0].x(), right = left;
++        double top = strips.front().corners[0].y(), bottom = top;
++        for (const WarpedStrip &strip : strips) {
++            for (const base::PointF &corner : strip.corners) {
++                left = std::min(left, corner.x());
++                right = std::max(right, corner.x());
++                top = std::min(top, corner.y());
++                bottom = std::max(bottom, corner.y());
++            }
++        }
++        drawTextureF(texture, base::RectF(left, top, right - left, bottom - top), alpha);
++    }
++
+     // A non-empty `shape`, in the coordinates of `bounds`, masks the blur
+     // instead of the rounded rectangle.
+     virtual void drawBackgroundBlur(const base::Rect &bounds, int radius, const base::Rect &clip,
+diff --git a/src/scene/window_animation.cpp b/src/scene/window_animation.cpp
+index 0d76f1d..a86fc4e 100644
+--- a/src/scene/window_animation.cpp
++++ b/src/scene/window_animation.cpp
+@@ -58,6 +58,12 @@ constexpr double kCloseFade = .16;
+ constexpr int kOpenDurationMs = 360;
+ constexpr int kCloseDurationMs = 220;
+ constexpr int kScaleDurationMs = 250;
++constexpr int kMinimizeDurationMs = 320;
++// The genie travels further and bends first, so it takes longer, as on macOS.
++constexpr int kGenieDurationMs = 560;
++
++WindowAnimation::MinimizeEffect s_minimizeEffect = WindowAnimation::MinimizeEffect::Scale;
++WindowAnimation::DockEdge s_dockEdge = WindowAnimation::DockEdge::Bottom;
+ 
+ // `elapsed` and `duration` are in milliseconds.
+ double springStep(double response, double elapsed, double duration)
+@@ -84,6 +90,26 @@ WindowAnimation::WindowAnimation(std::function<double()> clock)
+ {
+ }
+ 
++void WindowAnimation::setMinimizeEffect(MinimizeEffect effect)
++{
++    s_minimizeEffect = effect;
++}
++
++WindowAnimation::MinimizeEffect WindowAnimation::minimizeEffect()
++{
++    return s_minimizeEffect;
++}
++
++void WindowAnimation::setDockEdge(DockEdge edge)
++{
++    s_dockEdge = edge;
++}
++
++WindowAnimation::DockEdge WindowAnimation::dockEdge()
++{
++    return s_dockEdge;
++}
++
+ int WindowAnimation::duration(Type type, const base::RectF &from, const base::RectF &to, Style style)
+ {
+     if (style == Style::Launchpad && type == Type::Open)
+@@ -98,10 +124,11 @@ int WindowAnimation::duration(Type type, const base::RectF &from, const base::Re
+         return base::roundToInt(kOpenDurationMs * motion::durationScale());
+     if (type == Type::Close)
+         return base::roundToInt(kCloseDurationMs * motion::durationScale());
+-    if (type == Type::Minimize)
+-        return 320;
+-    if (type == Type::Restore)
+-        return 320;
++    if (type == Type::Minimize || type == Type::Restore) {
++        const int length = s_minimizeEffect == MinimizeEffect::Genie ? kGenieDurationMs
++                                                                      : kMinimizeDurationMs;
++        return base::roundToInt(length * motion::durationScale());
++    }
+     if (type == Type::DragBounds)
+         return 120;
+     const double a = from.width() * from.height();
+diff --git a/src/scene/window_animation.h b/src/scene/window_animation.h
+index de5d007..ff3fc3b 100644
+--- a/src/scene/window_animation.h
++++ b/src/scene/window_animation.h
+@@ -56,6 +56,27 @@ public:
+         double progress;
+     };
+ 
++    // How a window goes into the dock and comes back: shrinking along a straight line, or
++    // the genie, which bends it into a funnel and pours it into the dock slot.
++    enum class MinimizeEffect {
++        Scale,
++        Genie
++    };
++
++    // The screen edge the dock sits on, which the genie flows toward.
++    enum class DockEdge {
++        Left,
++        Bottom,
++        Right,
++        Top
++    };
++
++    // For every window; Scale and Bottom unless the dock's settings say otherwise.
++    static void setMinimizeEffect(MinimizeEffect effect);
++    static MinimizeEffect minimizeEffect();
++    static void setDockEdge(DockEdge edge);
++    static DockEdge dockEdge();
++
+     explicit WindowAnimation(std::function<double()> clock = {});
+     void finish();
+     void skip(Type type);
+@@ -138,7 +159,9 @@ public:
+ 
+     bool requiresFullRepaint() const override
+     {
+-        return animating() && (isCrossFade(m_type) || m_type == Type::Minimize);
++        return animating()
++                && (isCrossFade(m_type) || m_type == Type::Minimize
++                    || (m_type == Type::Restore && minimizeEffect() == MinimizeEffect::Genie));
+     }
+ 
+     bool occludesOutput(const render::Renderer &renderer) const override;
+@@ -199,6 +222,8 @@ private:
+     bool textureIsCurrent(render::Renderer &renderer, const base::Rect &coverage,
+                           base::Rect *repaint) const;
+     bool hasBackgroundBlurs() const;
++    bool drawsGenie(const Sample &sample) const;
++    void drawGenie(render::Renderer &renderer, const Sample &sample) const;
+     bool readsBackgroundBlurs() const;
+     bool drawsDirectly(bool contentChanged) const;
+     bool hasOpaqueSurface() const;
+diff --git a/src/scene/window_animation_render.cpp b/src/scene/window_animation_render.cpp
+index 95c2ba1..a2057db 100644
+--- a/src/scene/window_animation_render.cpp
++++ b/src/scene/window_animation_render.cpp
+@@ -8,9 +8,11 @@
+ #include <cmath>
+ #include <functional>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/region.h"
+ #include "base/transform.h"
++#include "scene/motion.h"
+ #include "scene/surface_node.h"
+ 
+ namespace cutefish::scene {
+@@ -393,6 +395,148 @@ void WindowAnimation::drawPresentedBlurs(render::Renderer &renderer, const Sampl
+     visit(*this);
+ }
+ 
++bool WindowAnimation::drawsGenie(const Sample &value) const
++{
++    return minimizeEffect() == MinimizeEffect::Genie && m_running && isDockTransition()
++            && value.progress < 1 && m_texture && !m_coverage.isEmpty()
++            && !m_textureBounds.isEmpty() && !m_dockWindow.isEmpty() && !m_dockSlot.isEmpty()
++            && !isPresentedHidden() && presentationScale() == 1;
++}
++
++namespace {
++
++double hermite(double t)
++{
++    t = std::clamp(t, 0.0, 1.0);
++    return t * t * (3 - 2 * t);
++}
++
++} // namespace
++
++// The genie works in a frame where the dock lies ahead along `a`, the window's far edge at
++// small `a` and its near edge at large `a`; `c` runs across. Rows of the window, from the far
++// edge (0) to the near one (1), are placed along `a`, and each row's span across follows a
++// funnel that narrows from the window's width to the slot's as `a` nears the slot.
++//
++// First the sides bend into the funnel; then the window slides down it, its near rows
++// reaching the slot first and stopping there while the far rows still pour in.
++void WindowAnimation::drawGenie(render::Renderer &renderer, const Sample &value) const
++{
++    const base::RectF window = m_dockWindow;
++    const base::RectF slot = m_dockSlot;
++    // Restore plays the minimize backwards.
++    const double t = std::clamp(m_type == Type::Minimize ? value.progress : 1 - value.progress,
++                                0.0, 1.0);
++
++    const DockEdge edge = dockEdge();
++    const bool vertical = edge == DockEdge::Bottom || edge == DockEdge::Top;
++    const double sign = (edge == DockEdge::Bottom || edge == DockEdge::Right) ? 1 : -1;
++    // Along the flow, signed so that it grows toward the dock.
++    const auto along = [&](const base::RectF &rect, bool nearEdge) {
++        const double low = vertical ? rect.top() : rect.left();
++        const double high = vertical ? rect.bottom() : rect.right();
++        return sign > 0 ? (nearEdge ? high : low) : -(nearEdge ? low : high);
++    };
++    const auto acrossLow = [&](const base::RectF &rect) { return vertical ? rect.left() : rect.top(); };
++    const auto acrossHigh = [&](const base::RectF &rect) {
++        return vertical ? rect.right() : rect.bottom();
++    };
++
++    const double a0 = along(window, false);
++    const double a1 = along(window, true);
++    const double b0 = along(slot, false);
++    const double b1 = along(slot, true);
++    const double c0 = acrossLow(window);
++    const double c1 = acrossHigh(window);
++    const double d0 = acrossLow(slot);
++    const double d1 = acrossHigh(slot);
++
++    // The bend leads, and the slide overlaps its end so the motion never stalls.
++    const double bend = hermite(t / .4);
++    const double slide = std::clamp((t - .22) / .78, 0.0, 1.0);
++    const double pour = motion::cubicBezier(.45, 0, .7, 1, slide);
++
++    const double funnelLength = std::max(b0 - a0, 1.0);
++    const auto funnel = [&](double position) {
++        return hermite((position - a0) / funnelLength) * bend;
++    };
++    // How far the far edge travels: every other row covers no more than it, so near rows,
++    // which have less way to go, land first.
++    const double travel = std::max(b0 - a0, 1.0);
++    const auto rowPosition = [&](double row) {
++        const double start = a0 + row * (a1 - a0);
++        const double end = b0 + row * (b1 - b0);
++        const double distance = end - start;
++        if (distance <= 1e-3)
++            return start + distance * pour;
++        return start + distance * std::min(1.0, pour * travel / distance);
++    };
++
++    // Thin enough that each strip's straight sides follow the curve.
++    const double length = std::max(a1 - a0, b1 - b0);
++    const int rows = std::clamp(int(length / 10), 24, 72);
++
++    // The window's body inside the snapshot, which also holds its shadow.
++    const base::RectF body((m_textureBounds.x() - m_coverage.x()) / double(m_coverage.width()),
++                           (m_textureBounds.y() - m_coverage.y()) / double(m_coverage.height()),
++                           m_textureBounds.width() / double(m_coverage.width()),
++                           m_textureBounds.height() / double(m_coverage.height()));
++    const auto toScreen = [&](double a, double c) {
++        const double position = sign * a;
++        return vertical ? base::PointF(c, position) : base::PointF(position, c);
++    };
++    // `row` from the far edge to the near one, `across` from low to high.
++    const auto toTexture = [&](double row, double across) {
++        const double flow = sign > 0 ? row : 1 - row;
++        const double u = vertical ? across : flow;
++        const double v = vertical ? flow : across;
++        return base::PointF(body.x() + u * body.width(), body.y() + v * body.height());
++    };
++
++    std::vector<render::Renderer::WarpedStrip> strips;
++    strips.reserve(rows);
++    double left = 0, right = 0, top = 0, bottom = 0;
++    bool first = true;
++    const auto extend = [&](const base::PointF &point) {
++        if (first) {
++            left = right = point.x();
++            top = bottom = point.y();
++            first = false;
++            return;
++        }
++        left = std::min(left, point.x());
++        right = std::max(right, point.x());
++        top = std::min(top, point.y());
++        bottom = std::max(bottom, point.y());
++    };
++    double previousRow = 0;
++    double previousA = rowPosition(0);
++    double previousLow = c0 + (d0 - c0) * funnel(previousA);
++    double previousHigh = c1 + (d1 - c1) * funnel(previousA);
++    for (int i = 1; i <= rows; ++i) {
++        const double row = double(i) / rows;
++        const double a = rowPosition(row);
++        const double low = c0 + (d0 - c0) * funnel(a);
++        const double high = c1 + (d1 - c1) * funnel(a);
++        render::Renderer::WarpedStrip strip;
++        strip.corners = {toScreen(previousA, previousLow), toScreen(previousA, previousHigh),
++                         toScreen(a, low), toScreen(a, high)};
++        strip.uv = {toTexture(previousRow, 0), toTexture(previousRow, 1), toTexture(row, 0),
++                    toTexture(row, 1)};
++        for (const base::PointF &corner : strip.corners)
++            extend(corner);
++        strips.push_back(strip);
++        previousRow = row;
++        previousA = a;
++        previousLow = low;
++        previousHigh = high;
++    }
++    const base::RectF drawn(left, top, right - left, bottom - top);
++    if (strips.empty() || !renderer.drawsInto(drawn.toEnclosingRect()))
++        return;
++    renderer.drawTextureWarped(m_texture.get(), strips, value.opacity * renderer.opacityScale);
++}
++
+ void WindowAnimation::render(render::Renderer &renderer) const
+ {
+     if ((!isVisible() && m_type != Type::Minimize && !m_closing && !m_presentedAt) || isRetired())
+@@ -610,7 +754,9 @@ void WindowAnimation::render(render::Renderer &renderer) const
+         const double dissolved = std::min(value.progress / kCrossFadeContentShare, 1.0);
+         const float blend = m_running && isCrossFade(m_type) ? 1 - std::pow(1 - dissolved, 2) : 1;
+         const float exterior = exteriorOpacity(value);
+-        if (m_presentedAt) {
++        if (!m_presentedAt && drawsGenie(value)) {
++            drawGenie(renderer, value);
++        } else if (m_presentedAt) {
+             drawPresented(renderer, value);
+         } else if (morphsExterior()) {
+             drawExteriorMorph(renderer, value, blend);
+diff --git a/src/wm/dock_preferences.cpp b/src/wm/dock_preferences.cpp
+index 43eb330..7efb4ca 100644
+--- a/src/wm/dock_preferences.cpp
++++ b/src/wm/dock_preferences.cpp
+@@ -5,10 +5,12 @@
+ #include "wm/dock_preferences.h"
+ 
+ #include <filesystem>
++#include <string>
+ #include <system_error>
+ 
+ #include "core/main_loop.h"
+ #include "core/preferences.h"
++#include "scene/window_animation.h"
+ #include "wm/dock_layout_manager.h"
+ #include "wm/window_manager.h"
+ 
+@@ -29,6 +31,27 @@ DockAutoHideBehavior behaviorFromSetting(int visibility)
+     }
+ }
+ 
++// The dock's DockSettings::Direction, by value.
++scene::WindowAnimation::DockEdge edgeFromSetting(int direction)
++{
++    switch (direction) {
++    case 0:
++        return scene::WindowAnimation::DockEdge::Left;
++    case 2:
++        return scene::WindowAnimation::DockEdge::Right;
++    default:
++        return scene::WindowAnimation::DockEdge::Bottom;
++    }
++}
++
++// "genie", as on macOS, unless it says "scale".
++scene::WindowAnimation::MinimizeEffect effectFromSetting(const std::string &effect)
++{
++    if (effect == "scale" || effect == "Scale")
++        return scene::WindowAnimation::MinimizeEffect::Scale;
++    return scene::WindowAnimation::MinimizeEffect::Genie;
++}
++
+ } // namespace
+ 
+ DockPreferences::DockPreferences(DockLayoutManager &layout, WindowManager &manager)
+@@ -55,6 +78,10 @@ void DockPreferences::reload()
+     m_settings.reload();
+     m_layout.setBehavior(behaviorFromSetting(int(m_settings.intValue("Dock/Visibility", 0))));
+     m_manager.setDockTransitionsAbovePanels(m_settings.boolValue("Dock/MinimizedArea", true));
++    scene::WindowAnimation::setMinimizeEffect(
++            effectFromSetting(m_settings.stringValue("Dock/MinimizeEffect", "genie")));
++    scene::WindowAnimation::setDockEdge(
++            edgeFromSetting(int(m_settings.intValue("Dock/Direction", 1))));
+ }
+ 
+ } // namespace cutefish::wm
+-- 
+2.53.0
+
