@@ -1,0 +1,63 @@
+name: Test report
+description: You tried Cutefish on AnduinOS. Tell us how it went on your computer, even if everything worked.
+title: "Test report: <computer model>"
+labels: ["test report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Every computer helps, including "it all worked".
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Make and model (e.g. "Lenovo IdeaPad 5 14ALC05"), or "desktop PC".
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Graphics
+      description: "Run `lspci | grep -i -E 'vga|3d'` and paste the result."
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: AnduinOS version and release
+      description: "`grep VERSION= /etc/os-release`, and the release you installed (e.g. build-7)."
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you install it?
+      options:
+        - install.sh on an existing AnduinOS
+        - The anduish ISO (live session)
+        - The anduish ISO, installed to disk
+    validations:
+      required: true
+  - type: textarea
+    id: checklist
+    attributes:
+      label: What works?
+      description: Change [ ] to [x] for what works, and add a note to anything that doesn't.
+      value: |
+        - [ ] The desktop appears (wallpaper, dock, top bar)
+        - [ ] Touchpad: move, click, two-finger scroll
+        - [ ] Keyboard, and the Windows key opens the app list
+        - [ ] Wi-Fi connects
+        - [ ] Sound and the volume keys
+        - [ ] Brightness keys
+        - [ ] Apps open: Files, Terminal, Settings, Calculator, Text Editor
+        - [ ] A web browser opens and plays a video
+        - [ ] Close the lid and open it again: the screen and Wi-Fi come back
+        - [ ] Log out and switch to GNOME: GNOME looks normal
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: What felt wrong, slow or confusing? Screenshots are welcome.

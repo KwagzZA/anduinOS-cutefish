@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work, or works wrongly.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: AnduinOS version and release
+      description: "`grep VERSION= /etc/os-release`, and the release you installed (e.g. build-7)."
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer and graphics
+      description: "Model, and the output of `lspci | grep -i -E 'vga|3d'`."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        If the desktop crashed or didn't start: from that boot, `journalctl -b --user` and `journalctl -b`
+        (the last few hundred lines are enough). For a problem with install.sh, its whole output.
+      render: text

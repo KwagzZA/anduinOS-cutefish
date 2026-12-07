@@ -10,6 +10,19 @@ The project is called **anduish** in its scripts and file names (AnduinOS + Cute
 > This is an unofficial community project. It isn't affiliated with or endorsed by
 > AnduinOS or Cutefish.
 
+## Help wanted
+
+This is an early project, and you can help even if you don't write code.
+
+- **Testers.** It has been tested in virtual machines and on one laptop. If you run
+  AnduinOS 2.0, install the [latest release](https://github.com/KwagzZA/anduinOS-cutefish/releases)
+  and send a **test report** (Issues → New issue → Test report). Reports from different
+  laptops, graphics cards and touchpads are the most useful, including "everything works".
+- **Feedback.** Something in Cutefish that feels broken, confusing or missing next to GNOME?
+  Open a bug report.
+- **Contributors.** Scripts, tests, packaging and Cutefish fixes are welcome: see
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What's here
 
 | Path | What it is |
