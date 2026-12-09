@@ -8,6 +8,11 @@ GSETTINGS_BACKEND=keyfile, QT_QPA_PLATFORMTHEME=cutefish and the desktop
 names are synced into the user systemd manager at start and stayed there
 after logout, so a GNOME session started next read its settings from
 Cutefish's keyfile and lost its own look.
+
+AI disclosure: this patch was written by an AI coding assistant
+(Claude Code, by Anthropic), not coded by hand by the submitter.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
 ---
  session/application.cpp | 15 +++++++++++++++
  session/application.h   |  1 +

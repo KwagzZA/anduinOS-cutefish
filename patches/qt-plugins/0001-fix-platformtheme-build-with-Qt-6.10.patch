@@ -7,6 +7,11 @@ Qt 6.10 removed the window argument of
 QWindowSystemInterface::handleThemeChange(). Without a window it already
 reaches every window on older Qt too, so the cursor theme handler makes
 the same single call as the dark mode handler.
+
+AI disclosure: this patch was written by an AI coding assistant
+(Claude Code, by Anthropic), not coded by hand by the submitter.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
 ---
  platformtheme/platformtheme.cpp | 4 +---
  1 file changed, 1 insertion(+), 3 deletions(-)

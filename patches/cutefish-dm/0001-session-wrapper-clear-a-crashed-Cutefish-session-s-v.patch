@@ -6,6 +6,11 @@ Subject: [PATCH] session wrapper: clear a crashed Cutefish session's variables
 The user systemd manager outlives the session; a desktop started after a
 Cutefish session that never reached its cleanup would inherit
 GSETTINGS_BACKEND=keyfile and the Cutefish Qt platform theme.
+
+AI disclosure: this patch was written by an AI coding assistant
+(Claude Code, by Anthropic), not coded by hand by the submitter.
+
+Co-Authored-By: Claude <noreply@anthropic.com>
 ---
  data/cutefish-dm-session | 6 ++++++
  1 file changed, 6 insertions(+)
