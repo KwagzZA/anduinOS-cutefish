@@ -13,9 +13,20 @@ read_gdm() {
 }
 enabled="$(read_gdm AutomaticLoginEnable)"
 user="$(read_gdm AutomaticLogin)"
+# The desktop the account last chose (AccountsService), if it is installed;
+# otherwise Cutefish. Without this, automatic login could never reach GNOME.
+saved_session() {
+    s="$(sed -n 's/^Session=//p' "/var/lib/AccountsService/users/$1" 2>/dev/null | tail -n 1)"
+    case "$s" in '' | */* | .*) return 0 ;; esac
+    if [ -f "/usr/share/wayland-sessions/$s.desktop" ] || [ -f "/usr/share/xsessions/$s.desktop" ]; then
+        printf '%s' "$s"
+    fi
+}
 if [ "$enabled" = true ] && [ -n "$user" ] && id "$user" >/dev/null 2>&1; then
+    session="$(saved_session "$user")"
+    [ -n "$session" ] || session=cutefish-wayland
     tmp="$(mktemp "$conf.XXXXXX")"
-    printf '%s\n[Autologin]\nUser=%s\nSession=cutefish-wayland\n' "$mark" "$user" >"$tmp"
+    printf '%s\n[Autologin]\nUser=%s\nSession=%s\n' "$mark" "$user" "$session" >"$tmp"
     chmod 644 "$tmp"
     mv "$tmp" "$conf"
 else

@@ -51,6 +51,33 @@ rm -f "$GDM"
 run
 check "no GDM config: no autologin" no_conf
 
+AS=/var/lib/AccountsService/users
+mkdir -p "$AS" /usr/share/wayland-sessions /usr/share/xsessions
+touch /usr/share/wayland-sessions/gnome.desktop /usr/share/xsessions/xfce.desktop
+autologin_as() { conf_is "$(printf '%s\n[Autologin]\nUser=live\nSession=%s' "$MARK" "$1")"; }
+gdm '[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=live\n'
+
+printf '[User]\nSession=gnome\n' >"$AS/live"
+run
+check "the account's saved desktop (GNOME) is used" autologin_as gnome
+
+printf '[User]\nSession=xfce\n' >"$AS/live"
+run
+check "a saved X11 desktop is used" autologin_as xfce
+
+printf '[User]\nSession=removed-desktop\n' >"$AS/live"
+run
+check "a saved desktop that isn't installed falls back to Cutefish" autologin_as cutefish-wayland
+
+printf '[User]\nSession=../../tmp/x\n' >"$AS/live"
+run
+check "a saved desktop name with a path falls back to Cutefish" autologin_as cutefish-wayland
+
+printf '[User]\nLanguage=en_ZA\n' >"$AS/live"
+run
+check "an account with no saved desktop gets Cutefish" autologin_as cutefish-wayland
+rm -f "$AS/live" "$CONF"
+
 printf '[Greeter]\nVt=1\n' >"$CONF"
 gdm '[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=live\n'
 run
