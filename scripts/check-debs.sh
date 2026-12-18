@@ -31,6 +31,9 @@ note "${#PKGS[@]} packages: ${NAMES[*]}"
 export DEBIAN_FRONTEND=noninteractive
 printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
 chmod +x /usr/sbin/policy-rc.d
+# Containers only: these AnduinOS updates run grub-probe, which needs a real
+# boot disk, so they can't install here. A real computer updates them normally.
+apt-mark hold anduinos-boot-tools anduinos-btrfs-snapshots-manager >/dev/null 2>&1 || true
 apt-get update -qq
 # Bring the image up to date first (like a laptop that has had its updates), so
 # the before/after comparisons only show what our packages change.

@@ -27,6 +27,9 @@ mkdir -p "$SHOTS"
 
 printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
 chmod +x /usr/sbin/policy-rc.d
+# Containers only: these AnduinOS updates run grub-probe, which needs a real
+# boot disk, so they can't install here. A real computer updates them normally.
+apt-mark hold anduinos-boot-tools anduinos-btrfs-snapshots-manager >/dev/null 2>&1 || true
 apt-get update -qq
 apt-get dist-upgrade -y -qq >/dev/null
 mapfile -t DEBS < <(find /debs -maxdepth 1 -name '*.deb' ! -name '*-dev_*' | sort)

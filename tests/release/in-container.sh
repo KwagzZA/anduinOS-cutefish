@@ -22,6 +22,9 @@ packages() { dpkg-query -W -f='${Package} ${Status}\n' | awk '$NF == "installed"
 section "release"
 # Up to date first (as a computer that has had its updates), so "nothing was
 # removed" compares against what install.sh's own upgrade leaves.
+# Containers only: these AnduinOS updates run grub-probe, which needs a real
+# boot disk, so they can't install here. A real computer updates them normally.
+apt-mark hold anduinos-boot-tools anduinos-btrfs-snapshots-manager >/dev/null 2>&1 || true
 { apt-get update -qq && apt-get full-upgrade -y -qq; } >/out/prepare.log 2>&1
 command -v gpg >/dev/null || apt-get install -y -qq gnupg sudo >>/out/prepare.log 2>&1
 command -v sudo >/dev/null || apt-get install -y -qq sudo >>/out/prepare.log 2>&1
