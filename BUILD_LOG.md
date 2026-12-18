@@ -110,6 +110,7 @@ Upstream's `cutefish-desktop` meta-package must be patched for this laptop:
 | build-5 | All 21 packages built. check-debs: **all hard checks pass** (lintian 0 errors / 63 warnings, no collisions in 3229 files, removes nothing, ldd OK, GNOME defaults unchanged, purge clean). Open point: `/etc/fonts/conf.d/56-cutefish-sans.conf` makes Inter the system-wide sans-serif, so GNOME apps that ask for generic sans-serif get Inter; drop it in the next build. GUI smoke (`gui-smoke.sh`, DRM path on the VM's bochs-drm with seatd, llvmpipe): desktop plus all 11 apps start, no crash, 12 screenshots in `out/shots/build-5-drm/`. `--no-drm` can't be used for screenshots: in that mode the compositor registers no shell D-Bus services and turns capture off (`captureEnabled = !noDrm`). |
 | build-6 | 22 packages: adds `cutefish-dm` (Cutefish's login screen; built, not in the meta-package; `laptop/use-cutefish-login.sh` switches to it). check-debs: all hard checks pass, and installing doesn't change the display manager. |
 | build-7 | build-6 plus `cutefish-core/0001` and `cutefish-dm/0001`. check-debs: all hard checks pass (lintian 0 errors / 65 warnings, no collisions in 3264 files). GUI smoke passed (`out/shots/build-7/`). |
+| build-8 (2026-12-18) | build-7 plus `cutefish-compositor/0001` (genie minimise) and `0002` (dock window previews, Show All Windows), first build with them. Revision `0anduin2`, so every package is an upgrade over build-7 (checked with `dpkg --compare-versions`: 22 up, none down). check-debs: all hard checks pass (lintian 0 errors / 65 warnings, no collisions in 3264 files). GUI smoke passed (`docs/screenshots/build-8/`). Upgrade test: build-7's release installed in a clean AnduinOS container, then build-8's packages over it: 21 upgraded, nothing removed, nothing broken. |
 
 ## ISO (remaster of AnduinOS 2.0.6)
 
@@ -132,6 +133,7 @@ What it does:
 | iso-2 | `anduish-2.0.6-cutefish-20261204200056-amd64.iso`, 2471297024 bytes, sha256 `0ffad2408241de4ee3b0583413aa6e1025ce6058e2f3a4566f0157a0f1d67379`. UEFI boot, media check, autologin into Cutefish, installer opens; steady for 7 min (`out/shots/iso-2/`). Not yet tested: a full install to disk and booting the installed system. |
 | iso-3 | `anduish-2.0.6-cutefish-20261205055710-amd64.iso` (build-6), 2471428096 bytes, sha256 `644cb86e8b349cff0cfd9c436bccf206db0173b18f6f9a09261818dc6a186d3d`. Automatic login into Cutefish through cutefish-dm, installer opens, Windows key opens the app list; login screen shown with autologin masked (`out/shots/iso-3*`). Has the GNOME-look bug fixed in build-7. |
 | iso-4 | `anduish-2.0.6-cutefish-20261205072825-amd64.iso` (build-7), 2471428096 bytes, sha256 `d3b92ebb9334d3aecaa73c10db80c3b7878df736ab8fca87b10d25c5749c413a`. Same results as iso-3 (`out/shots/iso-4*`). The GNOME-after-Cutefish fix is not covered by the VM tests. |
+| iso-5 (2026-12-18) | `anduish-2.0.6-cutefish-20261218095044-amd64.iso` (build-8), 2471493632 bytes, sha256 `c1dedfefbae2d0dca0b64bb409307f708e82b763b5691e206db549c73a437c1b`. Adds the autologin fix (`1efbdaa`): automatic login uses the account's saved desktop, so an account that picked GNOME gets GNOME. ISO test 15/15 (`20261218-113202`): media check, live autologin into Cutefish, compositor up, Windows key opens the app list, login-screen boot with nobody logged in, nothing crashed. Not covered by the VM test: a full install to disk. |
 
 ## Test suite (`tests/`, 2026-12-05)
 
@@ -145,6 +147,8 @@ The ISO test types `console=ttyS0 systemd.journald.forward_to_console=1` at the 
 | 20261205-100706 | iso-4 again with the fixed pattern: lint 25/25, ISO 15/15. |
 | 20261205-release | First run of the release test, build-7: 22/22, but the run showed that the fingerprint printed blank (the test's keyring setting reached `install.sh`) and the download was named after the mount point. Both fixed, each with a new check. |
 | 20261205-release-2 | build-7: lint 27/27, unit 21/21, release 24/24. |
+| 20261218-103250 | build-8: package, release and GUI tests failed before reaching our packages. AnduinOS's new `anduinos-boot-tools` and `anduinos-btrfs-snapshots-manager` run grub-probe, which fails in a container. Test containers now hold those two back (`fed6b00`). |
+| 20261218-110358 | build-8 with that fix: lint 27/27, unit 26/26 (5 new autologin cases), packages pass, release 24/24, GUI pass. |
 
 Evidence is in `out/test-results/`, along with the stock-ISO baseline boot.
 
@@ -157,3 +161,4 @@ Release key: ed25519 `4365 904A 0DA6 F75A 4F3E  C4D1 C7D3 1958 15E1 325B` (2026-
 | Release | Contents | Download SHA-256 |
 |---|---|---|
 | build-7 (pre-release) | build-7 packages (21, without -dev), install scripts at the commit tagged `build-7`, signed | `8cf3f7ab8300cb39e5ec835e4d6211cb63100d6f10590cbeee00a79fe9e71211` |
+| build-8 (update) | build-8 packages (21, without -dev), install scripts and guide (with the new Updating section) at `21dd312`, signed; download also signed on its own | `2bd6e194fda7b764e37a8243a941e4ddc41906dfdb8ef26c9b393d02356c5d4e` |
