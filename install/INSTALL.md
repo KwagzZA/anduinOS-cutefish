@@ -43,6 +43,48 @@ Check, in this order:
       and so does Wi-Fi.
 - [ ] Log out, log back in: the login screen remembers Cutefish.
 
+## Updating a computer that already has Cutefish
+
+For a computer where Cutefish was installed with `install.sh`, or that was
+installed from the anduish ISO. About 10 minutes. Your files and settings
+are kept.
+
+1. Download the new `anduish-cutefish-<build>-amd64.tar.gz` (and its `.asc`
+   file, to check it as the project's README describes) and unpack it in
+   `Downloads`.
+2. Go to the text console: press **Ctrl+Alt+F3** and log in with an
+   administrator account. (Running it from a terminal in GNOME works too.
+   Running it from inside Cutefish also works, but Cutefish keeps running the
+   old version until you log out, and if anything goes wrong you're inside
+   the desktop being replaced.)
+3. Run the new release's installer:
+
+   ```sh
+   cd ~/Downloads/anduish-cutefish-<build>-amd64
+   bash install.sh
+   ```
+
+   It makes the same checks as a first install, then upgrades the Cutefish
+   packages in place. If it asks about the Windows key again, give the same
+   answer as before: accounts that already chose keep their choice.
+4. Restart: `sudo reboot`.
+5. Check the new version is in use:
+
+   ```sh
+   dpkg -l cutefish-compositor | tail -1
+   ```
+
+   The version ends in the new release's revision (for example `-0anduin2`).
+
+The login screen doesn't change during an update: a computer that used
+AnduinOS's login screen keeps it, and one installed from the ISO keeps
+Cutefish's.
+
+**Going back to the previous release.** apt won't install an older version
+over a newer one, so remove the new one first. In GNOME or the text console:
+`bash uninstall.sh` from the new release's folder, then `bash install.sh` from
+the previous release's folder.
+
 ## If something is wrong
 
 - **Back to the normal desktop:** log out, choose **GNOME** with the gear

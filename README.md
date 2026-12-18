@@ -46,6 +46,12 @@ This is an early project, and you can help even if you don't write code.
 `bash uninstall.sh` removes Cutefish again. [install/INSTALL.md](install/INSTALL.md)
 walks through all of it.
 
+**Updating.** On a computer that already has Cutefish (from `install.sh` or the
+ISO), run the new release's `bash install.sh` the same way, preferably from the
+text console (Ctrl+Alt+F3), then restart. It upgrades the packages in place
+and keeps your files and settings. See
+[Updating](install/INSTALL.md#updating-a-computer-that-already-has-cutefish).
+
 ### Checking a download is genuine
 
 Releases are signed with this project's key. Its fingerprint is:
